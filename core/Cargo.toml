@@ -1,0 +1,16 @@
+[package]
+name = "mousebender-core"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Hand smoothing, pose, sigil recognition and particles for Mousebender"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

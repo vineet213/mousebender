@@ -1,0 +1,65 @@
+/** Hidden page that reads the camera and turns hands into actions. Frames never leave it. */
+import { Core } from '../shared/core';
+import { Gestures, type Hold } from '../shared/gestures';
+import { ACTIONS, CAST, toPath, type Spell } from '../shared/spells';
+import { Tracker, fetchBytes } from '../shared/tracker';
+import type { XY } from '../shared/types';
+import { SETTINGS, type FromEngine, type Live, type Settings, type Status, type ToEngine } from './messages';
+
+const IDLE_OFF = 10 * 60_000, BASE = chrome.runtime.getURL('engine/');
+let core: Core, tracker: Tracker | null = null, book: Spell[] = [], set: Settings = SETTINGS, drawing = false, seen = 0, timer = 0;
+
+const tell = (m: FromEngine) => void chrome.runtime.sendMessage(m).catch(() => {});
+const report = (status: Status) => tell({ to: 'bg', do: 'state', status });
+
+// Visible pages connect here to show trails and scroll. Only the newest one is used.
+const pages: chrome.runtime.Port[] = [];
+chrome.runtime.onConnect.addListener(p => {
+  if (p.name !== 'page' || p.sender?.id !== chrome.runtime.id || !p.sender.tab || p.sender.frameId !== 0) return;
+  pages.push(p); drawing = false; p.onDisconnect.addListener(() => { const i = pages.indexOf(p); if (i >= 0) { if (i === pages.length - 1) drawing = false; pages.splice(i, 1); } });
+});
+const live = (m: Live) => { try { pages[pages.length - 1]?.postMessage(m); } catch { /* the page has just gone */ } };
+
+function finish(path: XY[], ok: boolean, slot: number) {
+  // Drawing on the page: keep the line, don't cast.
+  if (drawing) return live({ k: 'end', slot, hit: null, quiet: true });
+  const p = path.map(q => ({ x: q.x * 16, y: q.y * 9 })), xs = p.map(q => q.x), ys = p.map(q => q.y); // undo the stretch of a wide screen
+  if (!ok || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 0.9) return live({ k: 'end', slot, hit: null, quiet: true });
+  const f = core.find(p), s = book[f.cls];
+  if (!s || f.score < CAST.score || f.margin < CAST.margin) return live({ k: 'end', slot, hit: null });
+  live({ k: 'end', slot, hit: { name: s.name, hue: s.hue, what: s.action === 'open' && s.url ? new URL(s.url).hostname : ACTIONS[s.action].label } });
+  if (s.action !== 'secret') tell({ to: 'bg', do: 'act', action: s.action, spell: s.id });
+}
+const HOLDS: Partial<Record<Hold, [keyof Settings, 'play' | 'mute']>> = { open: ['palm', 'play'], thumb: ['mute', 'mute'] };
+const gestures = new Gestures({
+  strokeStart: (p, slot) => live({ k: 'start', p, slot }), strokeMove: (p, slot) => live({ k: 'move', p, slot }), strokeEnd: finish,
+  point: p => { if (set.laser) live({ k: 'laser', p }); }, scroll: d => { if (set.scroll && !drawing) live({ k: 'scroll', d }); }, dial: d => { if (set.volume && !drawing) live({ k: 'dial', d }); },
+  swipe: dir => { if (set.swipe && !drawing) tell({ to: 'bg', do: 'swipe', dir }); },
+  holding: (h, a, p) => { const k = HOLDS[h]; if (k && (drawing || set[k[0]])) live({ k: 'hold', p, a }); },
+  hold: h => {
+    if (drawing) { if (h === 'open') tell({ to: 'bg', do: 'act', action: 'draw' }); if (h === 'thumb') live({ k: 'undo' }); return; }
+    const k = HOLDS[h]; if (k && set[k[0]]) tell({ to: 'bg', do: 'act', action: k[1] });
+  },
+});
+
+declare const __TEST__: boolean;
+if (__TEST__) chrome.runtime.onMessage.addListener(m => { if (m?.to === 'test') for (const f of m.frames) gestures.frame(f); });
+
+function use(b: Spell[], s: Settings) { book = b; set = s; core.clearBook(); b.forEach((q, i) => q.samples.forEach(f => core.teach(i, toPath(f)))); }
+function stop() { clearInterval(timer); gestures.reset(); tracker?.stop(); tracker = null; }
+async function start(b: Spell[], s: Settings) {
+  if (tracker) { use(b, s); return; }
+  try {
+    core ??= await Core.load(await fetchBytes(`${BASE}core.wasm`)); use(b, s);
+    const t = tracker = new Tracker({ base: BASE, core, onError: message => { stop(); report({ state: 'error', message }); }, onFrame: f => { if (f.hands.length) seen = Date.now(); gestures.frame(f); } });
+    await t.start(); seen = Date.now(); report({ state: 'on' });
+    timer = setInterval(() => { if (Date.now() - seen > IDLE_OFF) { stop(); report({ state: 'off', message: 'Turned off after 10 minutes without a hand.' }); } }, 15_000) as unknown as number;
+  } catch (e) {
+    const n = (e as Error).name, m = (e as Error).message; stop(); if (m === 'stopped') return;
+    report({ state: 'error', message: n === 'NotAllowedError' ? 'camera' : n === 'NotFoundError' ? 'No camera found.' : n === 'NotReadableError' ? 'Another app is using the camera.' : `Hand tracking couldn't start. ${m}`.slice(0, 200) });
+  }
+}
+chrome.runtime.onMessage.addListener((m: ToEngine, sender) => {
+  if (sender.id !== chrome.runtime.id || sender.tab || m?.to !== 'engine') return;
+  if (m.do === 'start') void start(m.book, m.settings); else if (m.do === 'stop') stop(); else if (m.do === 'draw') { drawing = m.on; live({ k: 'drawing', on: drawing }); } else if (m.do === 'update' && tracker) use(m.book, m.settings);
+});

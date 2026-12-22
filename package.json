@@ -1,0 +1,29 @@
+{
+  "name": "mousebender",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Draw sigils in the air to control your browser. On-device hand tracking with Rust, WebAssembly and WebGL.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "core": "node scripts/build-core.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build.mjs && node --test test/*.test.mjs",
+    "test:core": "cargo test --release --manifest-path core/Cargo.toml",
+    "test:e2e": "node scripts/build.mjs --test && node test/e2e/run.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "5.3.1",
+    "@fontsource/dela-gothic-one": "5.3.1",
+    "@types/chrome": "0.3.10",
+    "esbuild": "0.28.2",
+    "pdfjs-dist": "6.5.438",
+    "typescript": "7.0.2"
+  }
+}

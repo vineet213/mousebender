@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Nothing on this page may talk to another server. Hand tracking, PDFs and drawings stay on this device. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' blob: data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mousebender</title>
+<meta name="description" content="Draw sigils in the air to control your browser. Hand tracking runs entirely on your device.">
+<meta name="theme-color" content="#04262d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--app-->
+<canvas id="gl" aria-label="Ink canvas. Draw here with your hand, mouse or finger."></canvas>
+<canvas id="slide" role="img" hidden></canvas>
+<canvas id="board" aria-label="Your drawing" hidden></canvas>
+<div id="laser" hidden></div>
+<div id="cursors" aria-hidden="true"></div>
+
+<header>
+  <a class="logo" href="#cast" data-bend>Mousebender</a>
+  <nav aria-label="Modes">
+    <a href="#cast" data-bend>Cast</a><a href="#draw" data-bend>Draw</a><a href="#present" data-bend>Present</a><a href="#duel" data-bend>Duel</a><a href="#spellbook" data-bend>Spellbook</a>
+  </nav>
+  <div class="tools">
+    <button id="mute" type="button" aria-pressed="false" data-bend>Sound on</button>
+    <button id="cam" type="button" class="main" data-bend>Use my hand</button>
+  </div>
+</header>
+
+<main>
+  <section id="cast" aria-label="Cast" hidden>
+    <div class="hero">
+      <h1 data-bend>Bend the page with your hand</h1>
+      <p data-bend>Pinch, draw a shape in the air, let go. No camera handy? Draw with your mouse or finger.</p>
+      <button id="hero-cam" type="button" class="main big" data-bend>Use my hand</button>
+      <small data-bend>Your video never leaves this device.</small>
+    </div>
+    <div id="card" role="status" hidden></div>
+    <div id="strip" aria-label="Sigils you can draw"></div>
+  </section>
+
+  <section id="draw" aria-label="Draw" hidden>
+    <p id="d-hint" class="hint">Pinch to draw. Thumbs up to undo.<br>Rough circles, boxes, triangles and lines tidy themselves.</p>
+    <div class="dock">
+      <div id="inks" role="group" aria-label="Ink colour"></div>
+      <label class="slim">Size <input id="d-width" type="range" min="2" max="26" value="6"></label>
+      <button id="d-rub" type="button" aria-pressed="false">Eraser</button>
+      <button id="d-snap" type="button" aria-pressed="true">Tidy shapes</button>
+      <button id="d-undo" type="button" disabled>Undo</button><button id="d-redo" type="button" disabled>Redo</button>
+      <button id="d-clear" type="button">Clear</button>
+      <label class="slim">Paper <select id="d-paper"><option value="water">Ink</option><option value="white">White</option><option value="dark">Dark</option></select></label>
+      <button id="d-save" type="button" class="main">Save picture</button>
+    </div>
+  </section>
+
+  <section id="present" aria-label="Present" hidden>
+    <div id="p-open" class="panel">
+      <h2>Present without a clicker</h2>
+      <p>Open a PDF or a set of pictures. Swipe your open hand to change slides, point for a laser, pinch to draw on a slide.</p>
+      <label class="main big" for="p-file">Open slides</label><input id="p-file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple>
+      <p id="p-status" role="status"></p>
+      <small>From PowerPoint or Google Slides, save or download as PDF first. The file stays on this device.</small>
+    </div>
+    <div id="p-bar" class="dock" hidden>
+      <button id="p-prev" type="button">Previous</button><b id="p-count"></b><button id="p-next" type="button">Next</button>
+      <span id="p-time" aria-label="Time presenting">0:00</span><button id="p-clear" type="button">Clear marks</button><button id="p-full" type="button">Full screen</button><button id="p-close" type="button">Close</button>
+    </div>
+  </section>
+
+  <section id="duel" aria-label="Duel" hidden>
+    <div id="u-menu" class="panel">
+      <h2 id="u-title">Break the runes before they land</h2>
+      <p id="u-text">Glowing shapes sink towards you. Draw the same shape to break one. You have 45 seconds and three wards.</p>
+      <button id="u-go" type="button" class="main big">Start the duel</button>
+    </div>
+    <div id="u-hud" hidden><span id="u-time"></span><b><span id="u-score">0</span> <i id="u-streak"></i></b><span id="u-wards" role="img"></span></div>
+  </section>
+
+  <section id="spellbook" aria-label="Spellbook" hidden><div class="page"><h2>Your spellbook</h2><p>Choose what each sigil does, or teach a new one by drawing it three times. Tab and video actions work in the browser extension.</p><div id="book"></div></div></section>
+</main>
+
+<div id="secret-help" hidden><b>The Boundless</b><span><i>Point</i> or left-drag pulls.</span><span><i>Two fingers</i> or right-drag pushes.</span><span>Bring both together.</span><button id="secret-out" type="button">Leave</button></div>
+<div id="view" hidden><video id="preview" muted playsinline aria-label="Your camera, mirrored"></video><canvas id="bones" width="320" height="240"></canvas><p id="stats"></p><button id="view-off" type="button">Hide</button></div>
+<div id="toast" role="status" hidden></div>
+<div id="fail" class="panel" role="alert" hidden></div>
+<!--/app-->
+<script src="app.js"></script>
+</body>
+</html>
