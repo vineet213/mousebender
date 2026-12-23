@@ -1,0 +1,1 @@
+{ "identifier": "overlay", "description": "The overlay reads the camera and may ask for the actions in act.rs, nothing else.", "windows": ["overlay"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-act", "allow-report", "allow-status"] }

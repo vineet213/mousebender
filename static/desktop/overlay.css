@@ -1,0 +1,8 @@
+@font-face{font-family:Instrument;src:url(fonts/instrument.woff2) format("woff2");font-weight:400 700}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;pointer-events:none;user-select:none}
+[hidden]{display:none!important}
+#trail{position:fixed;inset:0;width:100%;height:100%}
+#dot{position:fixed;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;background:radial-gradient(#fff 0 18%,#ff2a12 34%,rgb(255 42 18/.45) 52%,transparent 72%)}
+#ring{position:fixed;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;--a:0;background:conic-gradient(#ffb02e calc(var(--a)*1turn),rgb(4 38 45/.45) 0);-webkit-mask:radial-gradient(transparent 18px,#000 19px);mask:radial-gradient(transparent 18px,#000 19px)}
+#tip{position:fixed;left:14px;top:20px;width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid #04262d;box-sizing:content-box}#tip.magic{left:-9px;top:-9px;background:#ff4a29;border-color:#fff}
+#note{position:fixed;left:50%;top:34px;transform:translateX(-50%);max-width:70vw;padding:13px 20px;background:#e6fbf3;color:#04262d;border-left:7px solid #ff4a29;border-radius:4px;font:600 19px/1.3 Instrument,"Segoe UI",sans-serif;box-shadow:0 10px 30px rgb(0 20 26/.4)}

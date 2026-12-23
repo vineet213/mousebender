@@ -1,0 +1,1 @@
+{ "identifier": "panel", "description": "The control panel can turn things on and off. It cannot touch the mouse or keyboard.", "windows": ["panel"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-power", "allow-status"] }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mousebender</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<main class="sheet">
+  <section class="lead">
+    <h1><span>Your hand</span><span>is the mouse.</span></h1>
+    <div class="go"><button id="power" type="button" class="main big">Turn on</button><p id="state" role="status"></p></div>
+    <p class="keys"><b>Ctrl+Alt+Shift+M</b> turns it on or off from anywhere. Moving your real mouse always takes over at once.</p>
+  </section>
+  <section>
+    <h2>Two modes</h2>
+    <p>Hold a <b>thumbs up</b> to switch. The dot by your hand is white for Mouse, orange for Magic.</p>
+    <div class="modes">
+      <div><h3>Mouse</h3><ul class="moves"><li><b>Point</b>Move the pointer</li><li><b>Pinch</b>Click</li><li><b>Pinch, move</b>Drag</li><li><b>Pinch, hold</b>Right-click</li><li><b>Fist</b>Scroll</li><li><b>Two fingers</b>Volume</li></ul><p>To bring your hand back to a comfortable spot, open it. The pointer stays where it is.</p></div>
+      <div><h3>Magic</h3><ul class="moves"><li><b>Pinch, draw</b>Cast a sigil</li><li><b>Swipe</b>Slides, browser tabs or tracks</li><li><b>Open palm</b>Hold to play or pause</li><li><b>Point</b>Laser dot</li><li><b>Fist</b>Scroll</li><li><b>Two fingers</b>Volume</li></ul><p>Swiping turns slides in PowerPoint and Google Slides, changes tabs in a browser, and skips tracks elsewhere.</p></div>
+    </div>
+  </section>
+  <section><h2>Sigils</h2><p>Draw these in Magic mode, in one stroke.</p><ul id="sigils" class="spells"></ul></section>
+  <section><h2>Comfort</h2><div id="comfort" class="toggles"></div></section>
+  <section><h2>Good to know</h2><ul class="plain"><li>Your video is read on this computer, never recorded and never sent anywhere.</li><li>The camera turns off by itself after ten minutes without a hand, and whenever you lock your computer.</li><li>Windows doesn't let any ordinary app click inside programs run as administrator, or on security prompts. Use your mouse for those.</li><li>Closing this window keeps Mousebender in the tray, by the clock. Quit from there.</li></ul></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="panel.js"></script>
+</body></html>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-power"
+description = "Enables the power command without any pre-configured scope."
+commands.allow = ["power"]
+
+[[permission]]
+identifier = "deny-power"
+description = "Denies the power command without any pre-configured scope."
+commands.deny = ["power"]
