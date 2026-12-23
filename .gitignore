@@ -4,3 +4,5 @@ core/target/
 *.log
 .DS_Store
 .env*
+desktop/target/
+desktop/gen/

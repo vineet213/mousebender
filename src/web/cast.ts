@@ -6,8 +6,8 @@ import { ink } from './palette';
 
 export function outcome(s: Spell) { return s.action === 'open' && s.url ? `Opens ${new URL(s.url).hostname.replace(/^www\./, '')}` : ACTIONS[s.action].label; }
 
-export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & { strip(): void } {
-  const { fx } = app; const strokes = new Map<number, { p: XY[]; hue: number }>(); let touched = false, hue = 0;
+export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & { strip(): void; demo(id: string): void } {
+  const { fx } = app; const strokes = new Map<number, { p: XY[]; hue: number }>(); let done = false, hue = 0; const seen = (v: boolean) => document.body.classList.toggle('touched', v), touched = () => document.body.classList.contains('touched');
   let ghost: { path: XY[]; hue: number; t: number; at: number } | null = null, wait = 0.5, which = 0; let hide = 0;
 
   const chips = () => {
@@ -17,28 +17,32 @@ export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & {
     }));
   };
   function show(s: Spell) {
-    const box = Math.min(fx.w * 0.6, fx.h * 0.42); ghost = { path: dense(fit(s.samples[0]!, fx.w * (fx.w > 820 && !touched ? 0.66 : 0.5) - box / 2, fx.h * (fx.w > 820 ? 0.42 : 0.36) - box / 2, box, box)), hue: s.hue, t: 0, at: 0 };
+    const box = Math.min(fx.w * 0.6, fx.h * 0.42); ghost = { path: dense(fit(s.samples[0]!, fx.w * (fx.w > 820 && !touched() ? 0.66 : 0.5) - box / 2, fx.h * (fx.w > 820 ? 0.42 : 0.36) - box / 2, box, box)), hue: s.hue, t: 0, at: 0 };
   }
   const card = (s: Spell | null) => {
     const c = $('card'); clearTimeout(hide);
-    c.replaceChildren(...(s ? [glyph(s, 56), el('div', {}, el('b', {}, s.name), el('span', {}, outcome(s))), s.action === 'open' && s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open it') : ''] : [el('div', {}, el('b', {}, 'Not sure about that one'), el('span', {}, 'Draw it bigger, in one stroke. ' + (app.book.some(s => !s.hidden) ? 'Tap a sigil below to see how.' : 'Your spellbook is empty, so teach it one first.')))]));
+    c.replaceChildren(...(s ? [glyph(s, 56), el('div', {}, el('b', {}, s.name), el('span', {}, s.action === 'open' ? outcome(s) : `${outcome(s)}, in the extension`)), s.action === 'open' && s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open it') : ''] : [el('div', {}, el('b', {}, 'Not sure about that one'), el('span', {}, 'Draw it bigger, in one stroke. ' + (app.book.some(s => !s.hidden) ? 'Tap a sigil below to see how.' : 'Your spellbook is empty, so teach it one first.')))]));
     c.hidden = false; hide = window.setTimeout(() => (c.hidden = true), s ? 4200 : 2600);
   };
   return {
     strip: chips,
-    enter() { $('cast').hidden = false; chips(); wait = 0.6; },
+    /** Replays how to draw a sigil. */
+    demo(id) { const s = app.book.find(q => q.id === id) ?? app.book.find(q => !q.hidden); if (s) show(s); },
+    enter() { $('cast').hidden = false; if (!done && $('view').hidden) seen(false); chips(); wait = 0.6; },
     leave() { $('cast').hidden = true; strokes.clear(); ghost = null; $('card').hidden = true; },
-    start(p, slot) { if (!touched) { touched = true; document.body.classList.add('touched'); } ghost = null; wait = 9; hue = (hue + 0.137) % 1; strokes.set(slot, { p: [p], hue }); app.core.burst(90, p, { x: 0, y: 0 }, 260, hue, 0.7); },
+    start(p, slot) { seen(true); ghost = null; wait = 9; hue = (hue + 0.137) % 1; strokes.set(slot, { p: [p], hue }); app.core.burst(90, p, { x: 0, y: 0 }, 260, hue, 0.7); },
     move(p, slot) {
       const s = strokes.get(slot); if (!s) return; const a = s.p[s.p.length - 1]!; s.p.push(p);
       flow(app, a, p, s.hue);
     },
     end(path, ok, slot) {
-      const s = strokes.get(slot); strokes.delete(slot); if (!s || !ok) return;
+      const s = strokes.get(slot); strokes.delete(slot); if (!s) return;
       const xs = path.map(p => p.x), ys = path.map(p => p.y), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      if (size < 48) return; // a tap, not a drawing
+      if (size < 48) { if (!done && $('view').hidden) seen(false); return; } // a tap, not a drawing
+      if (!ok) { app.toast('Lost sight of your hand. Keep it inside the camera view.'); return; }
+      done = true;
       const hit = app.recognise(path);
-      if (!hit) { app.sound.miss(); app.core.burst(260, path[path.length - 1]!, { x: 0, y: 160 }, 240, s.hue, 0.9); card(null); return; }
+      if (!hit) { app.missed(); app.sound.miss(); app.core.burst(260, path[path.length - 1]!, { x: 0, y: 160 }, 240, s.hue, 0.9); card(null); return; }
       app.reward(hit.spell, path);
       if (hit.spell.action === 'secret') secret(hit.spell, centre(path)); else card(hit.spell);
     },
@@ -50,7 +54,7 @@ export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & {
         g.at = Math.max(1, n); fx.trail(g.path.slice(0, n), 6, g.hue, Math.min(1, (secs + 0.7 - g.t) * 2));
         if (g.t > secs && g.t - dt <= secs) { const e = centre(g.path); app.core.form(2600, g.path, e, g.hue, 2.2); fx.shock(e, 0.7); }
         if (g.t > secs + 0.7) { ghost = null; wait = 1.7; }
-      } else if (!touched && !strokes.size && (wait -= dt) < 0) { const open = app.book.filter(s => !s.hidden); if (open.length) show(open[[3, 0, 10, 5, 4, 1][which++ % 6]! % open.length]!); }
+      } else if (!touched() && !strokes.size && (wait -= dt) < 0) { const open = app.book.filter(s => !s.hidden); if (open.length) show(open[[3, 0, 10, 5, 4, 1][which++ % 6]! % open.length]!); }
     },
   };
 }

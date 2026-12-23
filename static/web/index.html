@@ -27,7 +27,7 @@
     <a href="#cast" data-bend>Cast</a><a href="#draw" data-bend>Draw</a><a href="#present" data-bend>Present</a><a href="#duel" data-bend>Duel</a><a href="#spellbook" data-bend>Spellbook</a>
   </nav>
   <div class="tools">
-    <button id="mute" type="button" aria-pressed="false" data-bend>Sound on</button>
+    <button id="set" type="button" aria-expanded="false" aria-controls="settings" data-bend>Settings</button>
     <button id="cam" type="button" class="main" data-bend>Use my hand</button>
   </div>
 </header>
@@ -35,12 +35,13 @@
 <main>
   <section id="cast" aria-label="Cast" hidden>
     <div class="hero">
-      <h1 data-bend>Bend the page with your hand</h1>
-      <p data-bend>Pinch, draw a shape in the air, let go. No camera handy? Draw with your mouse or finger.</p>
+      <h1 data-bend><span>Draw a Y.</span><span>Get YouTube.</span></h1>
+      <p data-bend>Pinch, draw a shape in the air, let go. Practise here with your hand, mouse or finger. The extension does it on any page.</p>
       <button id="hero-cam" type="button" class="main big" data-bend>Use my hand</button>
       <small data-bend>Your video never leaves this device.</small>
     </div>
     <div id="card" role="status" hidden></div>
+    <div id="practice" role="status" hidden></div>
     <div id="strip" aria-label="Sigils you can draw"></div>
   </section>
 
@@ -53,8 +54,8 @@
       <button id="d-snap" type="button" aria-pressed="true">Tidy shapes</button>
       <button id="d-undo" type="button" disabled>Undo</button><button id="d-redo" type="button" disabled>Redo</button>
       <button id="d-clear" type="button">Clear</button>
-      <label class="slim">Paper <select id="d-paper"><option value="water">Ink</option><option value="white">White</option><option value="dark">Dark</option></select></label>
-      <button id="d-save" type="button" class="main">Save picture</button>
+      <label class="slim"><span class="wide">Paper</span> <select aria-label="Paper" id="d-paper"><option value="water">Ink</option><option value="white">White</option><option value="dark">Dark</option></select></label>
+      <button id="d-save" type="button" class="main">Save</button>
     </div>
   </section>
 
@@ -85,7 +86,10 @@
 </main>
 
 <div id="secret-help" hidden><b>The Boundless</b><span><i>Point</i> or <u>left-drag</u> pulls.</span><span><i>Two fingers</i> or <u>right-drag</u> pushes.</span><span>Bring both together.</span><button id="secret-out" type="button">Leave</button></div>
-<div id="view" hidden><video id="preview" muted playsinline aria-label="Your camera, mirrored"></video><canvas id="bones" width="320" height="240"></canvas><p id="stats"></p><button id="view-off" type="button">Hide</button></div>
+<div id="view" hidden><div class="lens"><video id="preview" muted playsinline aria-label="Your camera, mirrored"></video><canvas id="bones" width="320" height="240"></canvas></div><p id="stats"></p><div class="row"><button id="pause" type="button">Pause</button><button id="view-off" type="button">Hide</button></div></div>
+<div id="paused" role="status" hidden><span>Paused<span class="wide">. Your hand does nothing</span></span><button id="resume" type="button">Resume<span class="wide"> (P)</span></button></div>
+<div id="coach" class="sr" role="status"></div>
+<div id="settings" role="dialog" aria-label="Settings" hidden></div>
 <div id="toast" role="status" hidden></div>
 <div id="fail" class="panel" role="alert" hidden></div>
 <!--/app-->

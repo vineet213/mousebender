@@ -36,6 +36,7 @@ function turn(next: boolean) {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function perform(what: string): PageReply {
+  if (!on) return {};
   const m = media(), se = document.scrollingElement;
   switch (what) {
     case 'context': return { slides: isSlides(), video: !!m && !m.paused };
@@ -60,13 +61,13 @@ function build() {
   const sheet = new CSSStyleSheet(); sheet.replaceSync(`:host{all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important}canvas{position:absolute;inset:0;width:100%;height:100%}
 .dot{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;background:radial-gradient(#fff 0 18%,#ff2a12 34%,rgb(255 42 18/.45) 52%,transparent 72%)}
 .ring{position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;background:conic-gradient(#ffb02e calc(var(--a)*1turn),rgb(0 0 0/.3) 0);-webkit-mask:radial-gradient(transparent 18px,#000 19px);mask:radial-gradient(transparent 18px,#000 19px)}
-.note{position:absolute;left:50%;top:26px;transform:translateX(-50%);background:#04262d;color:#e6fbf3;border:1px solid #1c5963;font:600 17px/1.3 system-ui,sans-serif;padding:11px 18px;border-radius:14px;max-width:80vw;box-shadow:0 6px 24px rgb(0 0 0/.3)}[hidden]{display:none}`);
+.note{position:absolute;left:50%;top:26px;transform:translateX(-50%);background:#e6fbf3;color:#04262d;border-left:6px solid #ff4a29;font:600 17px/1.3 system-ui,sans-serif;padding:12px 18px;border-radius:4px;max-width:80vw;box-shadow:0 10px 30px rgb(0 20 26/.4)}[hidden]{display:none}`);
   root.adoptedStyleSheets = [sheet]; const add = <K extends 'canvas' | 'div'>(t: K, cls: string) => { const e = document.createElement(t); e.className = cls; root.append(e); return e; };
   ink = add('canvas', 'ink'); canvas = add('canvas', 'trail'); c = canvas.getContext('2d')!; dot = add('div', 'dot'); ring = add('div', 'ring'); note = add('div', 'note'); note.setAttribute('role', 'status'); dot.hidden = ring.hidden = note.hidden = true; place(); redraw();
 }
 /** Full-screen players hide everything outside themselves, so the overlay moves in with them. */
 function place() { if (!host) return; const f = document.fullscreenElement; const home = f && !(f instanceof HTMLVideoElement) ? f : document.documentElement; if (host.parentNode !== home) home.append(host); }
-function say(text: string) { if (!top || !on) return; build(); note.textContent = text; note.hidden = false; clearTimeout(noteTimer); noteTimer = window.setTimeout(() => (note.hidden = true), 1600); }
+function say(text: string) { if (!top || !on) return; build(); note.textContent = text; note.hidden = false; clearTimeout(noteTimer); noteTimer = window.setTimeout(() => (note.hidden = true), Math.max(1800, text.length * 75)); }
 const size = (k: HTMLCanvasElement) => { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (k.width !== w || k.height !== h) { k.width = w; k.height = h; } const g = k.getContext('2d')!; g.setTransform(d, 0, 0, d, 0, 0); return g; };
 function redraw() { if (!host) return; const g = size(ink); g.clearRect(0, 0, innerWidth, innerHeight); g.translate(0, -scrollY); for (const s of art.strokes) paint(g, s); }
 
@@ -100,7 +101,7 @@ function receive(m: Live) {
   switch (m.k) {
     case 'start': lines.set(m.slot, { p: [px(m.p)], hue: (hue = (hue + 0.137) % 1) }); kick(); break;
     case 'move': { const l = lines.get(m.slot); if (l) { const p = px(m.p); l.p.push(p); if (!drawing) spray(p, 2, 70, l.hue); kick(); } break; }
-    case 'end': { const l = lines.get(m.slot); lines.delete(m.slot); if (!l) break; if (drawing) { art.add({ p: l.p.map(q => ({ x: q.x, y: q.y + scrollY })), color: '#ff4a29', width: 5 }); redraw(); } else if (m.hit) { for (let i = 0; i < l.p.length; i += 2) spray(l.p[i]!, 6, 420, m.hit.hue); say(`${m.hit.name}: ${m.hit.what}`); } else if (!m.quiet) say('Not sure about that one'); kick(); break; }
+    case 'end': { const l = lines.get(m.slot); lines.delete(m.slot); if (!l) break; if (drawing) { art.add({ p: l.p.map(q => ({ x: q.x, y: q.y + scrollY })), color: '#ff4a29', width: 5 }); redraw(); } else if (m.hit) { for (let i = 0; i < l.p.length; i += 2) spray(l.p[i]!, 6, 420, m.hit.hue); say(`${m.hit.name}: ${m.hit.what}`); } else if (m.lost) say('Lost sight of your hand. Keep it inside the camera view'); else if (!m.quiet) say('Not sure about that one'); kick(); break; }
     case 'laser': dot.hidden = !m.p; if (m.p) { const p = px(m.p); dot.style.transform = `translate(${p.x}px,${p.y}px)`; } break;
     case 'hold': ring.hidden = m.a <= 0; { const p = px(m.p); ring.style.transform = `translate(${p.x}px,${p.y}px)`; ring.style.setProperty('--a', String(m.a)); } break;
     case 'scroll': scroll(m.d); break;
@@ -115,7 +116,13 @@ function link() {
   if (want && !port) { try { port = chrome.runtime.connect({ name: 'page' }); port.onMessage.addListener((m: Live) => receive(m)); port.onDisconnect.addListener(() => { port = null; drawing = false; void chrome.runtime?.lastError; }); } catch { port = null; } }
   else if (!want && port) { port.disconnect(); port = null; lines.clear(); drawing = false; if (host) { dot.hidden = ring.hidden = true; kick(); } }
 }
-const power = (v: boolean) => { on = v; if (!v) { drawing = false; lines.clear(); art.clear(); host?.remove(); host = null; } link(); };
+let leaving = 0;
+const power = (v: boolean) => {
+  clearTimeout(leaving); const was = on && !!host;
+  // Say goodbye before going, so it's never a mystery whether the camera is still on.
+  if (!v && was && document.visibilityState === 'visible') say('Hand control off');
+  on = v; if (!v) { drawing = false; lines.clear(); art.clear(); redraw(); if (host) dot.hidden = ring.hidden = true; leaving = window.setTimeout(() => { host?.remove(); host = null; }, was ? 1500 : 0); } link();
+};
 const hear = (m: ToPage, s: chrome.runtime.MessageSender, reply: (r: PageReply) => void) => {
   if (s.id !== chrome.runtime.id || m?.to !== 'page') return;
   if (m.do === 'power') { power(m.on); return; } if (m.do === 'say') { say(m.text); return; }

@@ -11,6 +11,8 @@ import { duelMode } from './duel';
 import { FX } from './fx';
 import { $, fit, loadBook, saveBook, store, type App, type Mode } from './kit';
 import { ink } from './palette';
+import { Coach } from './coach';
+import { comfortUI, practice } from './comfort';
 import { presentMode } from './present';
 import { Secrets } from './secrets';
 import { Sound } from './sound';
@@ -30,7 +32,9 @@ async function boot() {
     recognise(path) { const f = core.find(path), spell = book[f.cls]; return spell && f.score >= CAST.score && f.margin >= CAST.margin ? { spell, score: f.score } : null; },
     setBook(b) { book = b; teach(); saveBook(b); },
     go(m) { location.hash = m; },
+    missed() { lesson.miss(); },
     reward(s: Spell, path: XY[]) {
+      lesson.cast();
       const c = centre(path), xs = path.map(p => p.x), ys = path.map(p => p.y), w = Math.max(140, Math.max(...xs) - Math.min(...xs)), h = Math.max(140, Math.max(...ys) - Math.min(...ys));
       sound.cast(s.hue); fx.shock(c, 1.25); core.form(6500, dense(fit(s.samples[0]!, c.x - w / 2, c.y - h / 2, w, h), 9), c, s.hue, 1.8); core.burst(1500, c, { x: 0, y: 0 }, 1250, s.hue + 0.08, 1.3);
       const k = ink(s.hue), k2 = ink(s.hue + 0.16); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = Math.min(w, h) * 0.3; fx.splat({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }, { x: Math.cos(a) * 900, y: Math.sin(a) * 900 }, i % 2 ? k : k2, 0.26, 2.2); }
@@ -43,7 +47,7 @@ async function boot() {
   const modes: Record<string, Mode> = { cast, draw: drawMode(app, teach), present: presentMode(app), duel: duelMode(app), spellbook };
   const route = () => {
     const n = Object.hasOwn(modes, location.hash.slice(1)) ? location.hash.slice(1) : 'cast'; if (n === modeName) return;
-    drop(); mode.leave?.(); secrets.leave(); if (modeName) document.body.classList.remove(`in-${modeName}`); document.body.classList.add(`in-${n}`); modeName = n; mode = modes[n]!; mode.enter?.();
+    drop(); core.clearParticles(); mode.leave?.(); secrets.leave(); if (modeName) document.body.classList.remove(`in-${modeName}`); document.body.classList.add(`in-${n}`); modeName = n; mode = modes[n]!; mode.enter?.();
     document.querySelectorAll<HTMLAnchorElement>('nav a').forEach(a => (a.hash === `#${n}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   };
 
@@ -77,20 +81,22 @@ async function boot() {
   const lift = (e: PointerEvent, ok: boolean) => { const l = pens.get(e.pointerId); pens.delete(e.pointerId); if (secrets.active) { secrets.press(where(e), touch(e)); return; } if (l) finish(l, ok, 10 + e.pointerId); };
   canvas.addEventListener('pointerup', e => lift(e, true)); canvas.addEventListener('pointercancel', e => lift(e, false));
   addEventListener('keydown', e => {
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return; sound.wake(); if (secrets.key(e)) { e.preventDefault(); return; } mode.key?.(e);
+    if (e.key === 'Escape' && comfort.close()) return; if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return; sound.wake(); if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && camera === 'on') { pause(!resting); return; } if (secrets.key(e)) { e.preventDefault(); return; } mode.key?.(e);
   });
 
   // ---- Hands
   let frame: Frame | null = null, frameAt = 0; const holds = new Map<Hold, HTMLElement>();
+  const answers = (h: Hold) => (h === 'crossed' ? secrets.active || modeName === 'cast' : secrets.active ? false : h === 'horns' ? modeName === 'cast' : !!mode.holds?.includes(h));
   const gestures = new Gestures({
     strokeStart: (p, s) => begin(px(p), s), strokeMove: (p, s) => go(px(p), s), strokeEnd: (p, ok, s) => finish(p.map(px), ok, s),
     point: p => { if (!secrets.active) mode.point?.(p && px(p)); }, swipe: d => { if (secrets.active) return; if (mode.swipe) mode.swipe(d); else { const y = fx.h / 2, s = d === 'left' ? -1 : 1; sound.tick(); for (let i = 0; i < 10; i++) fx.splat({ x: fx.w / 2 - s * fx.w * 0.3, y: y + (i - 5) * 34 }, { x: s * 2200, y: 0 }, ink(0.5 + i * 0.03), 0.16, 1.6); } },
     scroll: d => { if (!secrets.active) mode.scroll?.(d); }, dial: d => mode.dial?.(d),
     holding(h, k, at) {
-      if ((h === 'open' && !mode.hold) || (h === 'open' && (modeName === 'draw' || modeName === 'present')) || secrets.active && h !== 'crossed') return;
+      // Rings only for poses that do something here. The hidden ones stay out of talks and drawings.
+      if (k > 0 && !answers(h)) return;
       let e = holds.get(h); if (k <= 0) { e?.remove(); holds.delete(h); return; } if (!e) { e = document.createElement('i'); $('cursors').append(e); holds.set(h, e); } const p = px(at); e.style.transform = `translate(${p.x}px,${p.y}px)`; e.style.setProperty('--p', String(k));
     },
-    hold(h, at) { const p = px(at); if (h === 'crossed') secrets.toggle(p); else if (secrets.active) return; else if (h === 'horns') secrets.thunder(p); else mode.hold?.(h, p); },
+    hold(h, at) { if (!answers(h)) return; const p = px(at); if (h === 'crossed') secrets.toggle(p); else if (secrets.active) return; else if (h === 'horns') secrets.thunder(p); else mode.hold?.(h, p); },
   });
   const bones = $<HTMLCanvasElement>('bones').getContext('2d')!;
   const sketchHands = (f: Frame) => {
@@ -101,27 +107,37 @@ async function boot() {
     base: BASE, core,
     onProgress: k => { if (k < 1) label(`Loading ${Math.round(k * 100)}%`); },
     onError: m => { stopCamera(); app.toast(m); },
-    onFrame(f) { frame = f; frameAt = performance.now(); gestures.frame(f); secrets.hands(f); if (!$('view').hidden) sketchHands(f); },
+    onFrame(f) {
+      if (!$('view').hidden) sketchHands(f);
+      coach.frame(f, paused()); if (paused()) return;
+      frame = f; frameAt = performance.now(); gestures.frame(f); secrets.hands(f); lesson.frame(f);
+    },
   });
-  const label = (t: string) => { $('cam').textContent = t; $('hero-cam').textContent = t; };
+  const label = (t: string) => { $('cam').textContent = t; $('hero-cam').textContent = t; $('cam').classList.toggle('main', t !== 'Stop camera'); };
+  // Paused by choice, or while typing: a hand near the face or keyboard should do nothing.
+  let resting = false; const typing = () => /^(text|search|url)$/.test((document.activeElement as HTMLInputElement | null)?.type ?? ''), paused = () => resting || typing();
+  const pause = (v: boolean) => { if (camera !== 'on') v = false; if (v === resting) return; resting = v; if (v) { gestures.release(); frame = null; } $('paused').hidden = !v; $('pause').textContent = v ? 'Resume' : 'Pause'; };
+  $('pause').onclick = () => pause(!resting); $('resume').onclick = () => pause(false);
+  const lesson = practice(app, cast.demo);
+  const coach = new Coach({ say: (t, detail) => { $('stats').textContent = t; $('stats').title = detail; }, announce: t => { $('coach').textContent = t; }, stats: tracker.stats, rest: () => app.toast('Rest your arm for a moment. Keeping your elbow on the desk helps.'), gone: () => { stopCamera(); app.toast('Camera turned off. No hand seen for 10 minutes.'); } });
   let camera: 'off' | 'starting' | 'on' = 'off';
-  function stopCamera() { tracker.stop(); gestures.reset(); frame = null; camera = 'off'; label('Use my hand'); $('view').hidden = true; $<HTMLVideoElement>('preview').srcObject = null; }
+  function stopCamera() { tracker.stop(); gestures.reset(); frame = null; pause(false); camera = 'off'; coach.stop(); lesson.stop(); label('Use my hand'); $('view').hidden = true; $<HTMLVideoElement>('preview').srcObject = null; }
   async function toggleCamera() {
     sound.wake(); if (camera !== 'off') { stopCamera(); return; }
     if (!navigator.mediaDevices?.getUserMedia) { app.toast('This browser or page has no camera access. Drawing with your mouse works.'); return; }
     camera = 'starting'; label('Allow the camera…');
     try {
       const s = await tracker.start(); camera = 'on'; label('Stop camera'); document.body.classList.add('touched'); $('view').hidden = false; const v = $<HTMLVideoElement>('preview'); v.srcObject = s; void v.play().catch(() => {});
-      app.toast('Raise your hand. Pinch thumb and finger to draw.');
+      coach.start(); if (modeName === 'cast' && !store.get('practised', false)) lesson.start(); else app.toast('Raise your hand. Pinch thumb and finger to draw.');
     } catch (e) {
       const n = (e as Error).name; if ((e as Error).message === 'stopped') return; stopCamera(); console.warn('Camera or tracking failed:', e);
       app.toast(n === 'NotAllowedError' ? 'The camera is blocked for this page. Allow it in the address bar, or draw with your mouse.' : n === 'NotFoundError' ? 'No camera found. You can draw with your mouse.' : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' : "Hand tracking couldn't start on this device. Drawing with your mouse works.");
     }
   }
   $('cam').onclick = $('hero-cam').onclick = () => void toggleCamera();
-  $('view-off').onclick = () => { $('view').hidden = true; app.toast('Preview hidden. The camera is still on.'); };
-  const mute = () => { $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', String(!sound.on)); };
-  sound.on = store.get('sound', true); mute(); $('mute').onclick = () => { sound.wake(); sound.set(!sound.on); store.set('sound', sound.on); mute(); };
+  $('view-off').onclick = () => { $('view').hidden = true; comfort.refresh(); app.toast('Preview hidden. The camera is still on. Bring it back in Settings.'); };
+  const comfort = comfortUI({ host: $('settings'), button: $('set'), calm: v => { fx.calm = v; }, sound: v => { if (navigator.userActivation?.hasBeenActive) sound.wake(); sound.set(v); }, preview: { on: () => !$('view').hidden, can: () => camera === 'on', set: v => { $('view').hidden = !v; } }, practise: () => { go2('cast'); if (camera === 'on') lesson.start(); else app.toast('Turn the camera on first.'); } });
+  const go2 = (m: string) => { location.hash = m; };
   if (matchMedia('(pointer: coarse)').matches) { const t = ['One finger pulls.', 'Two fingers push.', 'Three collapse.']; $('secret-help').querySelectorAll('span').forEach((e, i) => (e.textContent = t[i]!)); }
   $('secret-out').onclick = () => secrets.leave();
 
@@ -137,10 +153,11 @@ async function boot() {
     for (const [s, e] of tips) { const h = covered && f?.hands.find(q => q.slot === s); e.hidden = !h; if (h) { const p = px(toScreen(h.cursor)); e.style.transform = `translate(${p.x}px,${p.y}px) scale(${1.25 - h.pinch * 0.5})`; e.classList.toggle('on', h.pinching); } }
     if (!f) return; const ahead = Math.min(0.03, (now - f.t) / 1000) * 0.6; // lean into the motion to hide camera delay
     for (const h of f.hands) {
-      const deep = secrets.active, c = deep ? [0.8, 0.88, 1] as [number, number, number] : ink(0.42 + h.slot * 0.4), q = h.pts.map(p => px(toScreen({ x: p.x + h.velocity.x * ahead, y: p.y + h.velocity.y * ahead })));
-      // Keep the drawn hand a natural size around its cursor rather than stretched over the screen.
-      const at = px(toScreen({ x: h.cursor.x + h.velocity.x * ahead, y: h.cursor.y + h.velocity.y * ahead })), k = Math.min(1, 210 / Math.max(1, Math.hypot(q[0]!.x - q[9]!.x, q[0]!.y - q[9]!.y))); const z = q.map(p => ({ x: at.x + (p.x - at.x) * k, y: at.y + (p.y - at.y) * k }));
-      for (const b of BONES) for (let i = 1; i < b.length; i++) fx.line(z[b[i - 1]!]!, z[b[i]!]!, 2.2, c, 0.42); for (const i of [4, 8, 12, 16, 20]) fx.line(z[i]!, z[i]!, i < 9 ? 3 + h.pinch * 3 : 2.6, h.pinching && i < 9 ? [1, 0.7, 0.2] : c, 0.8);
+      const deep = secrets.active, c = deep ? [0.8, 0.88, 1] as [number, number, number] : ink(0.42 + h.slot * 0.4);
+      // The hand keeps its true proportions and a modest size, centred on the point that draws.
+      const at = px(toScreen({ x: h.cursor.x + h.velocity.x * ahead, y: h.cursor.y + h.velocity.y * ahead })), k = Math.min(78, fx.w * 0.13) / Math.max(0.04, h.scale);
+      const z = h.pts.map(p => ({ x: at.x - (p.x - h.cursor.x) * f.aspect * k, y: at.y + (p.y - h.cursor.y) * k }));
+      for (const b of BONES) for (let i = 1; i < b.length; i++) fx.line(z[b[i - 1]!]!, z[b[i]!]!, 1.5, c, 0.34); for (const i of [4, 8, 12, 16, 20]) fx.line(z[i]!, z[i]!, i < 9 ? 3 + h.pinch * 3 : 2.6, h.pinching && i < 9 ? [1, 0.7, 0.2] : c, 0.8);
       if (h.pinch > 0.25 && !h.pinching) fx.line(z[4]!, z[8]!, 1, [1, 0.75, 0.3], h.pinch * 0.6);
     }
   };
@@ -150,7 +167,7 @@ async function boot() {
     fx.resize(); secrets.frame(dt); if (!secrets.active) mode.frame?.(dt, now); if (air) fx.trail(air.p, 6, air.hue); drawHands(now);
     if (!fx.calm && (idle += dt) > 0.12 && !secrets.active) { idle = 0; const a = now / 5200, k = ink(now / 26000); fx.splat({ x: fx.w * (0.5 + 0.46 * Math.sin(a * 1.3)), y: fx.h * (0.62 + 0.34 * Math.cos(a)) }, { x: Math.cos(a * 1.3) * 340, y: -Math.sin(a) * 260 }, k, 0.085, 3.4); }
     fx.render(dt, real);
-    if (camera === 'on' && !$('view').hidden && Math.floor(now / 500) !== Math.floor((now - real * 1000) / 500)) $('stats').textContent = tracker.stats.fps ? `${Math.round(tracker.stats.lag)} ms behind, ${Math.round(tracker.stats.fps)} fps` : 'Looking for your hand';
+    if (camera === 'on') coach.tick(now);
   };
   requestAnimationFrame(loop);
   canvas.addEventListener('webglcontextlost', () => problem('The graphics card reset itself.', 'Reload the page to carry on. Your spellbook is saved.'));

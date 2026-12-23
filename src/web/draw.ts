@@ -38,6 +38,7 @@ export function drawMode(app: App, teach: () => void): Mode {
       const neat = snap ? tidy(app.core, path, teach) : null; art.add({ p: neat ?? path, color, width });
       if (neat) { app.sound.good(1); app.core.form(700, neat, path[path.length - 1]!, INKS.indexOf(color) / 7, 0.8); }
     },
+    holds: ['thumb'],
     hold(h) { if (h === 'thumb') { undo(); app.toast('Undone'); } },
     key(e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return true; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return true; } return false; },
     frame() { if (dirty || W !== app.fx.w || H !== app.fx.h) draw(); },

@@ -1,4 +1,5 @@
 /** Messages between the parts of the extension. Anything received is checked before use. */
+import type { Comfort } from '../shared/gestures';
 import type { Action, Spell } from '../shared/spells';
 import type { XY } from '../shared/types';
 
@@ -18,6 +19,12 @@ export function cleanSettings(v: unknown): Settings {
   return Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, typeof o[k] === 'boolean' ? o[k] : d])) as unknown as Settings;
 }
 
+/** Numbers only. `setComfort` checks the ranges. */
+export function cleanComfort(v: unknown): Partial<Comfort> {
+  const o = typeof v === 'object' && v ? v as Record<string, unknown> : {};
+  return Object.fromEntries(['reach', 'hold', 'grace'].filter(k => typeof o[k] === 'number').map(k => [k, o[k]]));
+}
+
 export type State = 'off' | 'starting' | 'on' | 'error';
 export interface Status { state: State; message?: string }
 
@@ -29,11 +36,11 @@ export type FromEngine =
   | { to: 'bg'; do: 'swipe'; dir: 'left' | 'right' }
   | { to: 'bg'; do: 'state'; status: Status };
 /** Background to camera page. */
-export type ToEngine = { to: 'engine'; do: 'start' | 'update'; book: Spell[]; settings: Settings } | { to: 'engine'; do: 'stop' } | { to: 'engine'; do: 'draw'; on: boolean } | { to: 'engine'; do: 'focus'; tab: number };
+export type ToEngine = { to: 'engine'; do: 'start' | 'update'; book: Spell[]; settings: Settings; comfort: Partial<Comfort> } | { to: 'engine'; do: 'stop' } | { to: 'engine'; do: 'draw'; on: boolean } | { to: 'engine'; do: 'focus'; tab: number; away: boolean };
 /** Background to pages. */
 export type ToPage = { to: 'page'; do: 'power'; on: boolean } | { to: 'page'; do: Action | 'context'; sub?: boolean } | { to: 'page'; do: 'say'; text: string };
 export interface PageReply { done?: boolean; slides?: boolean; video?: boolean; draw?: boolean }
 /** Camera page to the visible page, many times a second. */
 export type Live =
-  | { k: 'start' | 'move'; p: XY; slot: number } | { k: 'end'; slot: number; hit: { name: string; hue: number; what: string } | null; quiet?: boolean }
+  | { k: 'start' | 'move'; p: XY; slot: number } | { k: 'end'; slot: number; hit: { name: string; hue: number; what: string } | null; quiet?: boolean; lost?: boolean }
   | { k: 'laser'; p: XY | null } | { k: 'scroll' | 'dial'; d: number } | { k: 'hold'; p: XY; a: number } | { k: 'drawing'; on: boolean } | { k: 'undo' };

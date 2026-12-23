@@ -7,7 +7,7 @@ export interface Events {
   strokeStart?(p: XY, slot: number): void;
   strokeMove?(p: XY, slot: number): void;
   /** `ok` is false when the hand was lost mid-stroke. */
-  strokeEnd?(path: XY[], ok: boolean, slot: number): void;
+  strokeEnd?(path: XY[], ok: boolean, slot: number, ms: number): void;
   point?(p: XY | null): void;
   /** Movement since the last frame, as a share of the screen height. */
   scroll?(dy: number): void;
@@ -18,13 +18,25 @@ export interface Events {
   hold?(pose: Hold, at: XY): void;
 }
 
-/** The middle of the camera view covers the whole screen, so small, rested movements reach everywhere. */
-const REACH = { x: 0.62, y: 0.6, cx: 0.5, cy: 0.52 };
+/**
+ * How the hand feels, adjustable for comfort.
+ * `reach` is how much of the camera view covers the whole screen: smaller means less arm travel.
+ * `hold` stretches the time a pose must be held. `grace` is how long a pinch may slip, in ms.
+ */
+export interface Comfort { reach: number; hold: number; grace: number }
+export const COMFORT: Comfort = { reach: 1, hold: 1, grace: 80 };
+let comfort = COMFORT;
+export function setComfort(c: Partial<Comfort>) {
+  const pick = (k: keyof Comfort, lo: number, hi: number) => { const v = c[k]; return typeof v === 'number' && v >= lo && v <= hi ? v : COMFORT[k]; };
+  comfort = { reach: pick('reach', 0.5, 1.3), hold: pick('hold', 0.7, 3), grace: pick('grace', 40, 300) };
+}
+/** Sits a little high, so the wrist stays in the picture when reaching for the bottom of the screen. */
+const REACH = { x: 0.54, y: 0.5, cx: 0.5, cy: 0.47 };
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 /** Camera space to screen space: mirrored, 0..1. */
 export const toScreen = (p: XY): XY => ({
-  x: clamp(0.5 - (p.x - REACH.cx) / REACH.x),
-  y: clamp(0.5 + (p.y - REACH.cy) / REACH.y),
+  x: clamp(0.5 - (p.x - REACH.cx) / (REACH.x * comfort.reach)),
+  y: clamp(0.5 + (p.y - REACH.cy) / (REACH.y * comfort.reach)),
 });
 
 const HOLD_MS: Record<Hold, number> = { open: 650, crossed: 1000, horns: 650, thumb: 650 };
@@ -81,7 +93,7 @@ export class Gestures {
     const s = k.stroke, last = s[s.length - 1]!.t;
     const kept = s.filter(q => last - q.t >= TAIL_MS);
     k.stroke = null;
-    this.on.strokeEnd?.((kept.length > 3 ? kept : s).map(q => q.p), ok, slot);
+    this.on.strokeEnd?.((kept.length > 3 ? kept : s).map(q => q.p), ok, slot, last - s[0]!.t);
   }
 
   private hand(h: Hand, k: Track, f: Frame): boolean {
@@ -94,6 +106,8 @@ export class Gestures {
       k.pose = 'pinch'; k.last = null; k.trail.length = 0;
       return false;
     }
+    // The camera often misses the pinch for a frame. Only a real gap ends the stroke.
+    if (k.stroke && t - k.stroke[k.stroke.length - 1]!.t < comfort.grace) return false;
     if (k.stroke) { this.end(k, h.slot, true); this.quiet(t, 350); }
 
     if (h.pose !== k.pose) {
@@ -110,14 +124,19 @@ export class Gestures {
       this.on.point?.(toScreen(h.index));
       return true;
     }
-    if (h.pose === 'fist') { if (t - k.since > 120 && dy) this.on.scroll?.(dy / REACH.y); return false; }
+    if (h.pose === 'fist') {
+      // A resting fist sways. Scrolling starts once it clearly moves.
+      if (!k.fired && Math.abs(h.palm.y - k.anchor.y) > h.scale * 0.15) k.fired = true;
+      if (k.fired && t - k.since > 120 && dy) this.on.scroll?.(dy / REACH.y);
+      return false;
+    }
     if (h.pose === 'peace') { if (t - k.since > 180 && dy) this.on.dial?.(dy / REACH.y); return false; }
     if (h.pose === 'open' && this.swiped(h, k, f)) return false;
     if (isHold(h.pose) && !k.fired) {
       // Holding means holding still. Drifting restarts the clock.
       const moved = Math.hypot((h.palm.x - k.anchor.x) * f.aspect, h.palm.y - k.anchor.y);
       if (moved > h.scale * 0.45) { k.since = t; k.anchor = h.palm; }
-      const amount = clamp((t - k.since) / HOLD_MS[h.pose]);
+      const amount = clamp((t - k.since) / (HOLD_MS[h.pose] * comfort.hold));
       const at = toScreen(h.palm);
       this.on.holding?.(h.pose, amount, at);
       if (amount >= 1) { k.fired = true; k.firedAt = t; k.firedPose = h.pose; this.on.holding?.(h.pose, 0, at); this.on.hold?.(h.pose, at); }

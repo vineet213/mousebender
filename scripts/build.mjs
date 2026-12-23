@@ -1,6 +1,6 @@
 // Bundles the web app and the extension into dist/.
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const MP = 'vendor/mediapipe';
 /**
@@ -62,11 +62,17 @@ async function extension(out, test) {
   const parts = ['background', 'offscreen', 'content', 'popup', 'options'];
   await build({ ...base, define: { __TEST__: String(test) }, entryPoints: { app: 'src/web/main.ts', ...Object.fromEntries(parts.map(p => [p, `src/extension/${p}.ts`])), 'engine/tracker.worker': 'src/shared/tracker.worker.ts' }, outdir: out });
 }
+/** The Windows app lives on its own branch for now. */
+const DESKTOP = existsSync('src/desktop');
+async function desktop(out, test) {
+  shared(out); cpSync('static/desktop', out, { recursive: true }); cpSync('static/web/style.css', `${out}/base.css`);
+  await build({ ...base, define: { __TEST__: String(test) }, entryPoints: { panel: 'src/desktop/panel.ts', overlay: 'src/desktop/overlay.ts', 'engine/tracker.worker': 'src/shared/tracker.worker.ts' }, outdir: out });
+}
 if (process.argv[1]?.endsWith('build.mjs')) {
   rmSync('dist', { recursive: true, force: true });
-  await web('dist/web', false); await extension('dist/extension', false);
+  await web('dist/web', false); await extension('dist/extension', false); if (DESKTOP) await desktop('dist/desktop', process.argv.includes('--desktop-test'));
   // Pure logic for the unit tests, and builds with test hooks for the browser tests. Never shipped.
-  await build({ ...base, minify: false, format: 'esm', entryPoints: ['src/shared/spells.ts', 'src/shared/gestures.ts', 'src/shared/core.ts', 'src/shared/sketch.ts'], outdir: 'dist/test' });
+  await build({ ...base, minify: false, format: 'esm', entryPoints: ['src/shared/spells.ts', 'src/shared/gestures.ts', 'src/shared/core.ts', 'src/shared/sketch.ts', 'src/web/coach.ts', ...(DESKTOP ? ['src/desktop/mouse.ts', 'src/desktop/commands.ts'] : [])], outdir: 'dist/test', outbase: undefined, entryNames: '[name]' });
   if (process.argv.includes('--test')) { await web('dist/test/web', true); await extension('dist/test/extension', true); }
   console.log('Built dist/');
 }

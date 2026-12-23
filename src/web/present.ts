@@ -54,11 +54,12 @@ export function presentMode(app: App): Mode {
   $('p-prev').onclick = () => go(-1); $('p-next').onclick = () => go(1); $('p-clear').onclick = () => { marks.delete(at); dirty = true; };
   $('p-close').onclick = () => { shut(); canvas.hidden = $('p-bar').hidden = true; $('p-open').hidden = false; $('p-status').textContent = ''; };
   $('p-full').onclick = () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => app.toast("Full screen isn't available here.")); };
+  document.addEventListener('fullscreenchange', () => { dirty = true; if (document.fullscreenElement && !$('present').hidden) app.toast('Swipe or use the arrow keys. Move the mouse to the edge for controls.'); });
   const zone = $('p-open'); 
   // Anywhere on the page counts as a drop, so a near miss never makes the browser leave.
   const here = () => !$('present').hidden; addEventListener('dragover', e => { e.preventDefault(); if (here()) zone.classList.add('over'); }); addEventListener('dragleave', () => zone.classList.remove('over')); addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); if (here()) void open([...(e.dataTransfer?.files ?? [])]); });
 
-  const box = () => { const { w, h } = app.fx, k = Math.min((w - 24) / iw, (h - 150) / ih); return { x: (w - iw * k) / 2, y: 68 + (h - 150 - ih * k) / 2, k }; };
+  const box = () => { const { w, h } = app.fx, full = !!document.fullscreenElement, top = full ? 0 : w > 860 ? 68 : 116, foot = full ? 0 : 76, k = Math.min((w - (full ? 0 : 24)) / iw, (h - top - foot) / ih); return { x: (w - iw * k) / 2, y: top + (h - top - foot - ih * k) / 2, k }; };
   const inn = (p: XY): XY => { const b = box(); return { x: (p.x - b.x) / b.k, y: (p.y - b.y) / b.k }; };
   function draw() {
     const { w, h } = app.fx, d = Math.min(devicePixelRatio || 1, 2), b = box(); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
@@ -69,7 +70,7 @@ export function presentMode(app: App): Mode {
     enter() { $('present').hidden = false; canvas.hidden = !slides.length; dirty = true; }, leave() { $('present').hidden = canvas.hidden = true; live.clear(); laser = null; trail = []; $('laser').hidden = true; },
     start(p, slot) { if (slides.length) { live.set(slot, [inn(p)]); dirty = true; } }, move(p, slot) { const l = live.get(slot); if (l) { l.push(inn(p)); dirty = true; } },
     end(path, ok, slot) { if (!live.delete(slot)) return; dirty = true; if (ok && path.length > 3) { const m = marks.get(at) ?? []; m.push({ p: path.map(inn), color: '#ff5b3a', width: 5 / box().k }); marks.set(at, m); } },
-    swipe(d) { go(d === 'left' ? 1 : -1); }, point(p) { laser = p; }, hold(h) { if (h === 'thumb') { marks.get(at)?.pop(); dirty = true; } },
+    swipe(d) { go(d === 'left' ? 1 : -1); }, point(p) { laser = p; }, holds: ['thumb'], hold(h) { if (h === 'thumb') { marks.get(at)?.pop(); dirty = true; } },
     key(e) { if (!slides.length || (e.key === ' ' && (e.target as Element).closest('button,a'))) return false; if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { go(1); e.preventDefault(); return true; } if (['ArrowLeft', 'PageUp'].includes(e.key)) { go(-1); return true; } return false; },
     frame(dt, t) {
       if (fade > 0) { fade = Math.max(0, fade - dt * 4.5); dirty = true; } if (dirty) { draw(); dirty = fade > 0; }

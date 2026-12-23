@@ -71,7 +71,7 @@ const site = await serve('dist/test/web', 0), url = `http://localhost:${site.por
   });
   await check('page: a real hand moves the pointer and is private', async () => {
     const p = await open('', { width: 700, height: 460 }); await p.evaluate(() => { __mb.fx.render = () => {}; window.seen = {}; const f = __mb.gestures.frame.bind(__mb.gestures); __mb.gestures.frame = x => { for (const h of x.hands) seen[h.pose] = (seen[h.pose] ?? 0) + 1; f(x); }; });
-    await p.click('#cam'); await until('a pointing hand and a fist', () => p.evaluate(() => seen.point > 2 && seen.fist > 2), 90_000); assert.ok(!(await p.evaluate(() => seen.thumb)), 'fist mistaken for thumbs up');
+    await p.click('#hero-cam'); await until('a pointing hand and a fist', () => p.evaluate(() => seen.point > 2 && seen.fist > 2), 90_000); assert.ok(!(await p.evaluate(() => seen.thumb)), 'fist mistaken for thumbs up');
     await p.click('#cam'); assert.equal(await p.evaluate(() => __mb.tracker.stream), null, 'camera released'); await close(p);
   });
   await check('page: frantic camera clicking never leaves a camera on', async () => {
@@ -82,6 +82,21 @@ const site = await serve('dist/test/web', 0), url = `http://localhost:${site.por
     const other = createServer((_q, r) => { r.setHeader('access-control-allow-origin', '*'); r.end('x'); }); await new Promise(r => other.listen(0, '127.0.0.1', r)); const p = await open();
     const reached = await p.evaluate(async u => { let w; const W = window.Worker; window.Worker = class extends W { constructor(...a) { super(...a); w ??= String(a[0]); } }; document.getElementById('cam').click(); while (!w) await new Promise(r => setTimeout(r, 50)); const src = URL.createObjectURL(new Blob([`fetch(${JSON.stringify(u)}).then(()=>postMessage(true),()=>postMessage(false))`])); return new Promise(r => { new W(src).onmessage = e => r({ blob: e.data, tracker: w }); }); }, `http://127.0.0.1:${other.address().port}/`);
     assert.equal(reached.blob, false); assert.match(reached.tracker, /^blob:/, 'the tracker must start from a blob to inherit the policy'); other.close(); p.problems.length = 0; p.outside.length = 0; await close(p);
+  });
+  await check('page: coaching, practice, pause and quiet talks', async () => {
+    const p = await open(); const feed = (o, n = 1, dt = 33) => p.evaluate(([o, n, dt]) => { const c = { x: .5, y: .5 }; window.T ??= 1e6; for (let i = 0; i < n; i++) __mb.frame({ t: (T += dt), aspect: 4 / 3, hands: o ? [{ slot: 0, pts: Array.from({ length: 21 }, () => c), pose: 'none', pinching: false, pinch: 0, scale: .2, velocity: { x: 0, y: 0 }, cursor: c, index: c, palm: c, ...o }] : [] }); }, [o, n, dt]);
+    await feed({ pose: 'crossed' }, 45); assert.equal(await p.evaluate(() => __mb.secrets.active), true); await p.keyboard.press('Escape');
+    await p.click('nav a[href="#present"]'); await feed(null, 20); await feed({ pose: 'crossed' }, 60); assert.equal(await p.evaluate(() => __mb.secrets.active), false, 'secrets stay out of presentations'); assert.equal(await p.locator('#cursors i').count(), 0);
+    await p.click('nav a[href="#cast"]'); await p.click('#set'); await p.check('#s-calm'); assert.equal(await p.evaluate(() => __mb.fx.calm), true); await p.keyboard.press('Escape'); assert.ok(await p.evaluate(() => document.getElementById('settings').hidden));
+    await p.click('#cam:visible, #hero-cam:visible'); await until('practice', () => p.evaluate(() => !document.getElementById('practice').hidden), 45_000); await until('coach', () => p.evaluate(() => document.getElementById('stats').textContent.length > 4));
+    await p.keyboard.press('p'); assert.ok(await p.evaluate(() => !document.getElementById('paused').hidden)); await until('says paused', () => p.evaluate(() => document.getElementById('stats').textContent === 'Paused')); await p.keyboard.press('p'); await p.click('#practice button'); await p.click('#cam'); assert.ok(await p.evaluate(() => document.getElementById('practice').hidden && document.getElementById('paused').hidden)); await close(p);
+  });
+  await check('page: nothing overlaps at any size', async () => {
+    for (const [w, h] of [[1440, 900], [1280, 600], [768, 1024], [390, 844], [360, 640]]) { const p = await open('', { width: w, height: h });
+      for (const m of ['cast', 'draw', 'present', 'duel', 'spellbook']) { await p.evaluate(m => { location.hash = m; }, m); await p.waitForTimeout(500);
+        await p.evaluate(m => { document.getElementById('view').hidden = false; document.body.classList.toggle('touched', m === 'cast'); }, m); await p.waitForTimeout(550);
+        const bad = await p.evaluate(m => { document.getElementById('view').hidden = false; document.body.classList.toggle('touched', m === 'cast'); document.getElementById('stats').textContent = "Can't see your hand. Raise it to chest height and face a light."; const box = q => { const e = document.querySelector(q), r = e?.getBoundingClientRect(); return e && getComputedStyle(e).visibility !== 'hidden' && r.width && r.height ? r : null; }, hits = [], names = { cast: ['header', '.hero h1', '.hero button', '#strip'], draw: ['header', '.dock'], present: ['header', '#p-open h2', '#p-open label'], duel: ['header', '#u-menu h2', '#u-go'], spellbook: ['header', '.page h2'] }[m]; names.push('#view'); const r = names.map(n => [n, box(n)]).filter(x => x[1]); for (let i = 0; i < r.length; i++) { for (let j = i + 1; j < r.length; j++) { const [a, b] = [r[i][1], r[j][1]]; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) hits.push(`${r[i][0]} x ${r[j][0]}`); } const q = r[i][1]; if (q.left < -1 || q.right > innerWidth + 1 || q.top < -1 || q.bottom > innerHeight + 1) hits.push(`${r[i][0]} off screen`); } document.getElementById('view').hidden = true; return hits; }, m);
+        assert.deepEqual(bad, [], `${w}x${h} ${m}`); } await close(p); }
   });
   await check('page: small screens, no sideways scrolling, reduced motion', async () => { for (const hash of ['', '#draw', '#present', '#duel', '#spellbook']) { const p = await open(hash, { width: 380, height: 760 }, { reducedMotion: 'reduce', hasTouch: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth), hash); await close(p); } });
   await browser.close();
@@ -106,7 +121,7 @@ site.close();
     await page.context().route('**://www.youtube.com/**', r => r.fulfill({ contentType: 'text/html', body: 'stub' }));
     const stroke = (shape, t0) => { const pts = []; for (let i = 1; i < shape.length; i++) for (let k = 0; k < 10; k++) pts.push([shape[i - 1][0] + (shape[i][0] - shape[i - 1][0]) * k / 10, shape[i - 1][1] + (shape[i][1] - shape[i - 1][1]) * k / 10]);
       const hand = (x, y, pinching) => ({ slot: 1, pts: [], pose: 'none', pinching, pinch: 1, scale: .2, velocity: { x: 0, y: 0 }, palm: { x: .5, y: .5 }, index: { x: .5, y: .5 }, cursor: { x: .6 - x * .15, y: .35 + y * .25 } });
-      return [...pts.map(([x, y], i) => ({ t: t0 + i * 33, aspect: 4 / 3, hands: [hand(x, y, true)] })), { t: t0 + pts.length * 33, aspect: 4 / 3, hands: [hand(.1, 1.25, false)] }]; };
+      return [...pts.map(([x, y], i) => ({ t: t0 + i * 33, aspect: 4 / 3, hands: [hand(x, y, true)] })), ...[0, 1, 2, 3].map(j => ({ t: t0 + (pts.length + j) * 33, aspect: 4 / 3, hands: [hand(.1, 1.25, false)] }))]; };
     for (let k = 0; k < 2; k++) await opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), stroke(SHAPES.y, 1e7 + k * 3000));
     await until('YouTube', async () => (await count()) > 0); await page.waitForTimeout(600); assert.equal(await count(), 1, 'casting twice at once must open one tab');
     await sw.evaluate(async () => { for (const t of await chrome.tabs.query({})) if ((t.pendingUrl || t.url || '').includes('youtube.com')) await chrome.tabs.remove(t.id); }); await page.bringToFront();

@@ -1,9 +1,9 @@
 /** The conductor: owns on/off, tab actions and permissions. Holds no camera or hand data. */
 import { ACTIONS, cleanBook, defaults, safeUrl, type Action, type Spell } from '../shared/spells';
-import { cleanSettings, type FromEngine, type Control, type PageReply, type State, type Status, type ToEngine, type ToPage } from './messages';
+import { cleanComfort, cleanSettings, type FromEngine, type Control, type PageReply, type State, type Status, type ToEngine, type ToPage } from './messages';
 
 const ENGINE = 'offscreen.html', SCRIPT = 'mousebender-page';
-const load = async () => { const v = await chrome.storage.local.get(['book', 'settings']); return { book: cleanBook(v.book) ?? defaults(), settings: cleanSettings(v.settings) }; };
+const load = async () => { const v = await chrome.storage.local.get(['book', 'settings', 'comfort']); return { book: cleanBook(v.book) ?? defaults(), settings: cleanSettings(v.settings), comfort: cleanComfort(v.comfort) }; };
 const status = async (): Promise<Status> => {
   const s = (await chrome.storage.session.get('status')).status as Status | undefined;
   // If the browser closed the camera page, the saved state is out of date.
@@ -33,7 +33,7 @@ async function power(on: boolean, why?: Status) {
   }
   await everyPage({ to: 'page', do: 'power', on });
 }
-async function everyPage(m: ToPage) { for (const t of await chrome.tabs.query({})) if (t.id) chrome.tabs.sendMessage(t.id, m).catch(() => {}); }
+async function everyPage(m: ToPage) { for (const t of await chrome.tabs.query({})) if (t.id && (!('on' in m) || !m.on || await allowed(t.url))) chrome.tabs.sendMessage(t.id, m).catch(() => {}); }
 
 // Turning on and off quickly must not overlap.
 let queue: Promise<unknown> = Promise.resolve();
@@ -44,6 +44,7 @@ const active = async () => (await chrome.tabs.query({ active: true, lastFocusedW
 /** Ask the main page first, then its embedded frames (players and slides often live in one). */
 async function page(tab: number, what: Action | 'context'): Promise<PageReply> {
   const ask = (m: ToPage, o?: chrome.tabs.MessageSendOptions) => chrome.tabs.sendMessage(tab, m, o ?? {}).catch(() => undefined) as Promise<PageReply | undefined>;
+  if (!(await allowed((await chrome.tabs.get(tab)).url))) return {};
   const top = await ask({ to: 'page', do: what }, { frameId: 0 });
   if (what === 'context' ? top?.video || top?.slides : top?.done) return top!;
   return (await ask({ to: 'page', do: what, sub: true })) ?? top ?? {};
@@ -81,7 +82,7 @@ const allowed = async (url?: string) => { try { return !!url && /^https?:/.test(
 async function focus() {
   if (!(await running())) return;
   const w = await chrome.windows.getLastFocused().catch(() => null), t = w?.focused ? (await chrome.tabs.query({ active: true, windowId: w.id }))[0] : undefined;
-  await engine({ to: 'engine', do: 'focus', tab: t?.id && (await allowed(t.url)) ? t.id : 0 });
+  await engine({ to: 'engine', do: 'focus', tab: t?.id && (await allowed(t.url)) ? t.id : 0, away: !w?.focused });
 }
 chrome.tabs.onActivated.addListener(() => void focus());
 chrome.windows.onFocusChanged.addListener(() => void focus());
@@ -95,7 +96,7 @@ chrome.runtime.onMessage.addListener((m: Control | FromEngine | { to: 'bg'; do: 
   if (!sender.tab && mine(sender, ENGINE)) {
     if (m.do === 'act' && Object.hasOwn(ACTIONS, m.action)) void act(m.action, m.spell).catch(console.warn);
     else if (m.do === 'swipe') void swipe(m.dir === 'left' ? 'left' : 'right').catch(console.warn);
-    else if (m.do === 'state') void inTurn(async () => { const up = m.status.state === 'on' || m.status.state === 'starting'; if (!up) await power(false, m.status); else if (await running()) await setStatus(m.status); });
+    else if (m.do === 'state') void inTurn(async () => { const up = m.status.state === 'on' || m.status.state === 'starting'; if (!up) await power(false, m.status); else if (await running()) { await setStatus(m.status); if (m.status.state === 'on') { const t = await active(); if (t?.id) chrome.tabs.sendMessage(t.id, { to: 'page', do: 'say', text: 'Hand control on. Alt+Shift+M to stop' } satisfies ToPage, { frameId: 0 }).catch(() => {}); } } });
     return;
   }
   if (['popup.html', 'options.html', 'app.html'].some(f => mine(sender, f))) {

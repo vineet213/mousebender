@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { removeTelemetry } from '../scripts/build.mjs';
 
-const files = ['dist/web', 'dist/extension'].filter(existsSync).flatMap(d => readdirSync(d, { recursive: true }).filter(f => /\.(js|mjs|html|css|json)$/.test(f)).map(f => `${d}/${f}`));
+const files = ['dist/web', 'dist/extension', 'dist/desktop'].filter(existsSync).flatMap(d => readdirSync(d, { recursive: true }).filter(f => /\.(js|mjs|html|css|json)$/.test(f)).map(f => `${d}/${f}`));
 test('shipped code has no logging or tracking endpoints', () => {
   assert.ok(files.length > 0);
   for (const f of files.filter(f => f.endsWith('.js'))) assert.doesNotMatch(readFileSync(f, 'utf8'), /__mb\b/, `${f} contains test hooks`);

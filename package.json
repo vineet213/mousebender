@@ -1,6 +1,6 @@
 {
   "name": "mousebender",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Draw sigils in the air to control your browser. On-device hand tracking with Rust, WebAssembly and WebGL.",
   "license": "MIT",

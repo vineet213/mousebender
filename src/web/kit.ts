@@ -25,6 +25,8 @@ export interface Mode {
   enter?(): void; leave?(): void;
   start?(p: XY, slot: number): void; move?(p: XY, slot: number): void; end?(path: XY[], ok: boolean, slot: number): void;
   point?(p: XY | null): void; swipe?(d: Swipe): void; hold?(h: Hold, at: XY): void; dial?(dy: number): void; scroll?(dy: number): void;
+  /** Held poses this mode answers to. Others show no ring. */
+  holds?: Hold[];
   key?(e: KeyboardEvent): boolean | void;
   frame?(dt: number, t: number): void;
 }
@@ -35,6 +37,7 @@ export interface App {
   setBook(b: Spell[]): void;
   go(mode: string): void;
   reward(spell: Spell, path: XY[]): void;
+  missed(): void;
 }
 
 const NS = 'http://www.w3.org/2000/svg';

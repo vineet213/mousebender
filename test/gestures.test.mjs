@@ -13,7 +13,7 @@ const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const names = log => log.map(l => l[0]);
 
 test('pinching draws and letting go finishes', () => {
-  const log = run([...many(5, () => ({ pose: 'none' })), ...many(20, i => ({ pinching: true, cursor: { x: 0.6 - i * 0.01, y: 0.5 } })), ...many(3, () => ({ pose: 'open' }))]);
+  const log = run([...many(5, () => ({ pose: 'none' })), ...many(20, i => ({ pinching: true, cursor: { x: 0.6 - i * 0.01, y: 0.5 } })), ...many(5, () => ({ pose: 'open' }))]);
   assert.equal(names(log).filter(n => n === 'strokeStart').length, 1);
   const end = log.find(l => l[0] === 'strokeEnd');
   assert.equal(end[2], true);
@@ -38,6 +38,12 @@ test('a swipe fires once, in the right direction, and ignores the way back', () 
   const log = run([...go, ...[...go].reverse()]).filter(l => l[0] === 'swipe');
   assert.deepEqual(log, [['swipe', 'right']]);
 });
+test('one missed frame does not cut a stroke in two', () => {
+  const p = i => ({ pinching: true, cursor: { x: 0.6 - i * 0.005, y: 0.5 } });
+  const log = run([...many(15, p), { pose: 'none' }, ...many(15, i => p(i + 16)), ...many(5, () => ({ pose: 'open' }))]);
+  assert.deepEqual(names(log).filter(n => /Start|End/.test(n)), ['strokeStart', 'strokeEnd']);
+});
+test('a resting fist that sways does not scroll', () => assert.equal(run(many(60, i => ({ pose: 'fist', palm: { x: 0.5, y: 0.5 + 0.01 * Math.sin(i / 5) } }))).length, 0));
 test('a palm resting after a swipe is not a hold', () => {
   const log = run([...many(8, i => ({ pose: 'open', palm: { x: 0.7 - i * 0.055, y: 0.5 } })), ...many(90, () => ({ pose: 'open', palm: { x: 0.315, y: 0.5 } }))]);
   assert.deepEqual(names(log).filter(n => n === 'swipe' || n === 'hold'), ['swipe']);

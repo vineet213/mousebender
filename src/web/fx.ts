@@ -35,7 +35,7 @@ export class FX {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl || !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('webgl');
     this.gl = gl;
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.calm = false;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
     const make = (n: string, f: string, v = G.QUAD) => (this.prog[n] = this.link(v, f));
     make('splat', G.SPLAT); make('advect', G.ADVECT); make('curl', G.CURL); make('vortex', G.VORTEX); make('diverge', G.DIVERGE);

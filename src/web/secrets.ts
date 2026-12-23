@@ -31,7 +31,7 @@ export class Secrets {
     const { fx, sound } = this.app; if (this.active) return; this.release();
     this.active = true; this.mouse = { ...at }; this.last = performance.now(); this.merge = 0;
     fx.heart = { x: 0.5 + (at.x / fx.w - 0.5) * 0.35, y: 0.46 + (at.y / fx.h - 0.5) * 0.2 };
-    fx.flash = 0.85; fx.wipe(0.06); fx.timeScale = 0.35; sound.hush(true);
+    fx.flash = 0.35; fx.wipe(0.06); fx.timeScale = 0.35; sound.hush(true);
     this.app.core.clearParticles();
     this.app.core.burst(2600, { x: fx.heart.x * fx.w, y: fx.heart.y * fx.h }, { x: 0, y: 0 }, 1500, BLUE, 7);
     document.body.classList.add('boundless'); $('secret-help').hidden = false;
@@ -48,7 +48,7 @@ export class Secrets {
 
   /** Lightning from the sky to the hand. */
   thunder(at: XY) {
-    const { fx, core, sound } = this.app; sound.thunder(); fx.shock(at, 1.3); if (!fx.calm) fx.flash = 0.28;
+    const { fx, core, sound } = this.app; sound.thunder(); fx.shock(at, 1.3); if (!fx.calm) fx.flash = 0.2;
     for (let b = 0; b < 4; b++) {
       const top = { x: at.x + (Math.random() - 0.5) * fx.w * 0.5, y: -20 }, pts: XY[] = [top];
       for (let i = 1; i < 16; i++) { const f = i / 16, j = (1 - f) * 60 + 14; pts.push({ x: top.x + (at.x - top.x) * f + (Math.random() - 0.5) * j, y: top.y + (at.y - top.y) * f + (Math.random() - 0.5) * 18 }); }
@@ -96,7 +96,7 @@ export class Secrets {
   private collapse(p: XY) {
     if (this.blast || this.merge < 0) return;
     const { fx, sound } = this.app, a = Math.atan2(fx.heart.y * fx.h - p.y, fx.heart.x * fx.w - p.x) || 0;
-    this.last = performance.now(); sound.collapse(); fx.flash = 0.5; this.merge = -1.2;
+    this.last = performance.now(); sound.collapse(); this.merge = -1.2;
     this.blast = { at: { ...p }, v: { x: Math.cos(a) * fx.w * 0.9, y: Math.sin(a) * fx.w * 0.9 }, t: 0 };
     this.inward.want = this.outward.want = 0; this.inward.size = this.outward.size = 0;
   }
@@ -105,7 +105,8 @@ export class Secrets {
     const { fx, core } = this.app;
     this.open += ((this.active ? 1 : 0) - this.open) * (1 - Math.exp(-dt * (this.active ? 1.9 : 3.2)));
     fx.deep = this.open < 0.004 ? 0 : Math.min(1, this.open * 1.02); fx.flash *= Math.exp(-dt * 5.5); if (fx.flash < 0.003) fx.flash = 0;
-    for (const b of this.bolts) { b.t -= dt; const on = b.t > 0 && (fx.calm || Math.random() > 0.22); if (on) for (let i = 1; i < b.pts.length; i++) fx.line(b.pts[i - 1]!, b.pts[i]!, b.w, [0.75, 0.85, 1], Math.min(1, b.t * 3)); }
+    for (const b of this.bolts) { b.t -= dt; if (b.t > 0) // steady, never flickering
+      for (let i = 1; i < b.pts.length; i++) fx.line(b.pts[i - 1]!, b.pts[i]!, b.w, [0.75, 0.85, 1], Math.min(1, b.t * 3)); }
     this.bolts = this.bolts.filter(b => b.t > 0);
 
     let n = 0; core.calm();
@@ -129,7 +130,7 @@ export class Secrets {
     }
     if (this.blast) {
       const b = this.blast; b.t += dt; const charge = Math.min(1, b.t / 0.7), go = b.t > 0.7;
-      if (go) { if (b.t - dt <= 0.7) { fx.shock(b.at, 1.8); fx.flash = 0.6; } b.at.x += b.v.x * dt; b.at.y += b.v.y * dt; }
+      if (go) { if (b.t - dt <= 0.7) { fx.shock(b.at, 1.8); fx.flash = 0.35; } b.at.x += b.v.x * dt; b.at.y += b.v.y * dt; }
       const size = this.R * (0.5 + charge * (go ? 1.75 : 1)); fx.lenses[2] = { at: b.at, size, power: 1.1 };
       core.force(n++, b.at, fx.w * 0.6, go ? -6000 : 9000, 5200); core.burst(go ? 120 : 40, b.at, go ? { x: -b.v.x * 0.35, y: -b.v.y * 0.35 } : { x: 0, y: 0 }, go ? 900 : 420, 0.72 + Math.random() * 0.12, 1.3);
       const c = ink(0.74); fx.splat(b.at, { x: go ? b.v.x * 0.8 : 0, y: go ? b.v.y * 0.8 : 0 }, [c[0] * 0.3, c[1] * 0.12, c[2] * 0.62], 0.9, 3.2);

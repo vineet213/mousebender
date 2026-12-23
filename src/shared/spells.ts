@@ -62,7 +62,7 @@ const spell = (id: string, name: string, action: Action, hue: number, shape: num
   ({ id, name, action, hue, samples: [shape], builtin: true, ...extra });
 
 export const defaults = (): Spell[] => [
-  spell('circle', 'Circle', 'reload', 0.05, S.circle),
+  spell('circle', 'Circle', 'nexttab', 0.05, S.circle),
   spell('triangle', 'Triangle', 'play', 0.62, S.triangle),
   spell('square', 'Square', 'draw', 0.3, S.square),
   spell('y', 'Y', 'open', 0.0, S.why, { url: 'https://www.youtube.com/' }),

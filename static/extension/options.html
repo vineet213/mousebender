@@ -1,11 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mousebender settings</title><link rel="stylesheet" href="ui.css"></head><body>
 <main class="sheet">
-<h1>Bend the web with your hand</h1>
+<h1>Set up your hand</h1>
 <section><ul class="steps">
 <li><h3>Allow the camera</h3><p>Your video is read on this device, never recorded and never sent anywhere.</p><button id="cam" type="button" class="main">Allow camera</button><span id="cam-ok" class="ok" hidden>Camera allowed</span></li>
 <li><h3>Allow websites</h3><p>Needed to scroll, control videos and draw on pages. Without it, tab sigils still work.</p><button id="sites" type="button" class="main">Allow on all sites</button><span id="sites-ok" class="ok" hidden>Websites allowed</span></li>
 <li><h3>Turn it on</h3><p>Use the button in the toolbar, or press Alt+Shift+M. It switches itself off after ten minutes without a hand.</p><button id="power" type="button" class="main">Turn on</button><span id="state" role="status"></span></li>
 </ul></section>
+<section><h2>New to this?</h2><p>Practise in the playground first. It teaches the pinch in three small steps, and nothing you do there affects your tabs. <a href="app.html" target="_blank">Open the playground</a></p></section>
 <section><h2>Hand moves</h2><div id="toggles" class="toggles"></div></section>
+<section><h2>Comfort</h2><div id="comfort" class="toggles"></div></section>
 <section><h2>Spellbook</h2><p>Pinch, draw a shape in one stroke, and let go. Choose what each shape does here, or teach your own.</p><div id="book"></div></section>
 </main><div id="toast" role="status" hidden></div><script src="options.js"></script></body></html>

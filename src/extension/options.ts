@@ -2,8 +2,9 @@ import { bookUI } from '../shared/bookui';
 import { Core } from '../shared/core';
 import { cleanBook, defaults, toPath, type Spell } from '../shared/spells';
 import { fetchBytes } from '../shared/tracker';
+import { HOLDS, REACHES } from '../web/comfort';
 import { $, el } from '../web/kit';
-import { SETTING_LABELS, cleanSettings, type Settings, type Status } from './messages';
+import { SETTING_LABELS, cleanComfort, cleanSettings, type Settings, type Status } from './messages';
 
 const ALL = { origins: ['https://*/*', 'http://*/*'] };
 const changed = () => chrome.runtime.sendMessage({ to: 'bg', do: 'changed' }).catch(() => {});
@@ -19,8 +20,12 @@ chrome.runtime.onMessage.addListener((m: { to?: string; status?: Status }, s) =>
 
 async function main() {
   void camera(); void sites(); void (chrome.runtime.sendMessage({ to: 'bg', do: 'status' }) as Promise<Status>).then(show);
-  const v = await chrome.storage.local.get(['book', 'settings']); let book: Spell[] = cleanBook(v.book) ?? defaults(), settings: Settings = cleanSettings(v.settings);
-  $('toggles').append(...(Object.keys(SETTING_LABELS) as (keyof Settings)[]).map(k => { const i = el('input', { type: 'checkbox', id: `set-${k}`, checked: settings[k] }); i.onchange = () => { settings = { ...settings, [k]: i.checked }; void chrome.storage.local.set({ settings }).then(changed); }; return el('label', { htmlFor: `set-${k}` }, i, el('div', {}, el('b', {}, SETTING_LABELS[k][0]), el('span', {}, SETTING_LABELS[k][1]))); }));
+  const v = await chrome.storage.local.get(['book', 'settings', 'comfort']); let book: Spell[] = cleanBook(v.book) ?? defaults(), settings: Settings = cleanSettings(v.settings);
+  $('toggles').append(...(Object.keys(SETTING_LABELS) as (keyof Settings)[]).map(k => { const i = el('input', { type: 'checkbox', id: `set-${k}`, checked: settings[k] }); i.onchange = () => { settings = { ...settings, [k]: i.checked }; void chrome.storage.local.set({ settings }).then(changed); }; return el('label', { htmlFor: `set-${k}` }, el('b', {}, SETTING_LABELS[k][0]), el('span', {}, SETTING_LABELS[k][1]), i); }));
+  let comfort = cleanComfort(v.comfort); const keep = (c: typeof comfort) => { comfort = { ...comfort, ...c }; void chrome.storage.local.set({ comfort }).then(changed); };
+  const pick = (id: string, title: string, why: string, list: readonly (readonly [string, string])[], now: number, set: (n: number) => void) => { const s = el('select', { id }, ...list.map(([n, t]) => el('option', { value: n, selected: +n === now }, t))); s.onchange = () => set(+s.value); return el('label', { htmlFor: id }, el('b', {}, title), el('span', {}, why), s); };
+  const shaky = el('input', { type: 'checkbox', id: 'c-steady', checked: comfort.grace === 200 }); shaky.onchange = () => keep({ grace: shaky.checked ? 200 : 80 });
+  $('comfort').append(pick('c-reach', 'Arm reach', 'Small needs less movement. Wide is more precise', REACHES, comfort.reach ?? 1, reach => keep({ reach })), pick('c-hold', 'Holding time', 'How long to hold a palm or thumb', HOLDS, comfort.hold ?? 1, hold => keep({ hold })), el('label', { htmlFor: 'c-steady' }, el('b', {}, 'Shaky hands'), el('span', {}, 'More patient with a pinch that slips'), shaky));
   const core = await Core.load(await fetchBytes(chrome.runtime.getURL('engine/core.wasm'))), teachAll = () => { core.clearBook(); book.forEach((s, i) => s.samples.forEach(f => core.teach(i, toPath(f)))); }; teachAll();
   bookUI({ core, get: () => book, set: b => { book = b; teachAll(); void chrome.storage.local.set({ book }).then(changed, () => toast("Couldn't save. Your browser's storage may be full.")); }, toast, teachAll, host: $('book') }).render();
 }
