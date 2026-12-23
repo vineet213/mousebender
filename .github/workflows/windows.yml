@@ -15,12 +15,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: desktop }
+        with: { workspaces: desktop, cache-on-failure: true }
       - run: npm ci --ignore-scripts && npm rebuild esbuild
       # First a build with test hooks, driven for real on this machine's own desktop.
       - run: node scripts/build.mjs --desktop-test
       - run: cargo test --release --locked --manifest-path desktop/Cargo.toml
-      - run: npx tauri build --no-bundle -- --locked
+      - run: node ../test/e2e/windows-conf.mjs
+        working-directory: desktop
+      - run: npx tauri build --no-bundle --config test.conf.json -- --locked
         working-directory: desktop
       - run: choco install ffmpeg -y --no-progress
       - run: npm i --no-save playwright@1.63.0

@@ -6,3 +6,4 @@ core/target/
 .env*
 desktop/target/
 desktop/gen/
+desktop/test.conf.json

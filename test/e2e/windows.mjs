@@ -2,14 +2,14 @@
 // the real Windows pointer has to move. Needs the --desktop-test build.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const tmp = mkdtempSync(join(tmpdir(), 'mb-')), clip = join(tmp, 'hand.y4m');
-execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=0xcfc4b4:s=640x480:r=20:d=8', '-loop', '1', '-t', '8', '-i', 'test/fixtures/point.jpg', '-filter_complex', "[0][1]overlay=x='140+110*cos(t*1.57)':y='20+60*sin(t*1.57)',format=yuv420p", '-t', '8', clip]);
+// The same path as in windows-conf.mjs.
+const clip = 'C:/mb/hand.y4m'; mkdirSync('C:/mb', { recursive: true });
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=0xcfc4b4:s=640x480:r=20:d=8', '-loop', '1', '-t', '8', '-i', 'test/fixtures/point.jpg', '-filter_complex', "[0][1]overlay=x='140+110*cos(t*1.57)':y='20+60*sin(t*1.57)',format=yuv420p", '-t', '8', clip]);
 const ps = c => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; ${c}`], { encoding: 'utf8' }).trim();
 const cursor = () => ps('$p=[System.Windows.Forms.Cursor]::Position; "$($p.X),$($p.Y)"').split(',').map(Number);
 const person = (x, y) => ps(`[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x},${y})`);
@@ -18,10 +18,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (what, f, ms = 30_000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await f(); if (v) return v; await wait(150); } throw new Error(`Timed out waiting for ${what} (last: ${JSON.stringify(v)})`); };
 
 const exe = readdirSync('desktop/target/release').find(f => /^mousebender.*\.exe$/i.test(f));
-const app = spawn(join('desktop/target/release', exe), { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=9222 --use-fake-device-for-media-stream --use-file-for-fake-video-capture=${clip}` } });
+const app = spawn(join('desktop/target/release', exe), { stdio: 'inherit' }); app.on('exit', c => console.log(`The app exited with code ${c}`)); app.on('error', e => console.log(`The app could not start: ${e.message}`));
 let failed = 0; const check = async (name, f) => { try { await f(); console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message).split('\n').slice(0, 5).join('\n     ')}`); shot('failed'); } };
 try {
-  const browser = await until('the app', () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(() => null), 60_000);
+  let why = ''; const browser = await until('the app', () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(e => { why = e.message; return null; }), 60_000).catch(e => {
+    shot('no-window'); console.log(why.slice(0, 600)); console.log(ps("Get-CimInstance Win32_Process | Where-Object Name -match 'mousebender|webview2' | Select-Object -First 4 | ForEach-Object { $_.Name + ' ' + $_.CommandLine }").slice(0, 3000)); throw e; });
   const find = n => browser.contexts().flatMap(c => c.pages()).find(p => new URL(p.url()).pathname.replace(/^\/$/, '/index.html') === n);
   const panel = await until('the panel', () => find('/index.html')), overlay = await until('the overlay', () => find('/overlay.html'));
   panel.on('pageerror', e => console.log('panel:', e.message)); overlay.on('pageerror', e => console.log('overlay:', e.message));
