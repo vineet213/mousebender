@@ -7,6 +7,8 @@
 Pinch, draw a Y, and YouTube opens. Hold up a palm and the video pauses. Swipe and the slide changes.<br>
 It needs a normal webcam, and your video never leaves your computer.
 
+**[Try it in your browser](https://vineet213.github.io/mousebender/)** · [Get the extension](../../releases/latest)
+
 ![Drawing a glowing Y and a star, then opening a hidden scene](docs/media/demo.gif)
 
 </div>
@@ -28,7 +30,7 @@ It needs a normal webcam, and your video never leaves your computer.
 
 ### The playground
 
-It comes with the extension, runs as a website too, and works with a mouse or finger if you have no camera.
+It comes with the extension, [runs as a website too](https://vineet213.github.io/mousebender/), and works with a mouse or finger if you have no camera.
 
 - **Cast:** practise sigils in live, swirling ink.
 - **Draw:** an air whiteboard. Rough circles, boxes, triangles and lines tidy themselves.
@@ -40,12 +42,16 @@ It comes with the extension, runs as a website too, and works with a mouse or fi
 
 Works in Chrome, Edge, Brave and other Chromium browsers, version 116 or newer.
 
-1. Download `mousebender-extension.zip` from [Releases](../../releases) and unzip it.
+1. Download `mousebender-extension.zip` from the [latest release](../../releases/latest) and unzip it.
 2. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick the unzipped folder.
 4. Follow the three steps on the page that opens.
 
 Then press **Alt+Shift+M** to turn it on or off.
+
+## Windows app (early)
+
+A version for all of Windows, not only the browser, is being built on the [`desktop`](../../tree/desktop) branch. It has no release yet.
 
 ## Private by design
 
