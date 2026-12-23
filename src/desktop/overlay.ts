@@ -7,6 +7,7 @@ import { paint } from '../shared/sketch';
 import { CAST, toPath } from '../shared/spells';
 import { Tracker, fetchBytes } from '../shared/tracker';
 import type { Frame, XY } from '../shared/types';
+import { Wake } from '../shared/wake';
 import { Coach } from '../web/coach';
 import { css } from '../web/palette';
 import { describe, loadOptions, shapes, type Command, type Status } from './commands';
@@ -35,7 +36,7 @@ const mouse = new Mouse({
   move(x, y) { dx += x; dy += y; void flush(); }, click: () => button('click'), right: () => button('right'),
   down() { dragging = true; button('down'); }, up() { dragging = false; button('up'); }, holding: a => ring(pointer, options.click ? a : 0),
 });
-let path: XY[] | null = null, hue = 0; const magic = () => mode === 'magic';
+const wake = new Wake(); let path: XY[] | null = null, hue = 0; const magic = () => mode === 'magic';
 const gestures = new Gestures({
   strokeStart(p) { if (!magic()) return; path = [px(p)]; hue = (hue + 0.137) % 1; draw(); }, strokeMove(p) { if (path) { path.push(px(p)); draw(); } },
   strokeEnd(p, ok, _slot, ms) {
@@ -55,6 +56,10 @@ const gestures = new Gestures({
 
 function frame(f: Frame) {
   if (!f.hands.length) { if (++unseen === 3) { put('tip', null); ring(null, 0); } } else unseen = 0;
+  if (wake.frame(f)) say('Ready');
+  // Asleep: nothing moves, clicks or draws. A drag or stroke already under way is never cut short.
+  if (!wake.awake(f.t) && !dragging && !path) { put('tip', null); put('dot', null); ring(null, 0); mouse.release(); gestures.reset(); return; }
+  if (f.hands.some(q => q.pinching || q.pose === 'point' || q.pose === 'fist' || q.pose === 'peace' || q.pose === 'thumb')) wake.used(f.t);
   if (!magic()) { mouse.frame(f); if (dragging) void act({ k: 'beat' }); }
   gestures.frame(f); const h = f.hands[0], t = $('tip'); t.classList.toggle('magic', magic());
   if (h) put('tip', magic() ? (h.pose === 'point' ? null : px(toScreen(h.cursor))) : pointer);
@@ -68,15 +73,15 @@ function draw() { raf ||= requestAnimationFrame(() => {
 
 const coach = new Coach({ say() {}, announce: t => { if (/see your hand|Too close|leaving/.test(t)) say(t); }, stats: { fps: 0, ms: 0, lag: 0, delegate: '' }, rest: () => say('Rest your arm for a moment. Keep your elbow on the desk'), gone: () => { stop(); report({ state: 'off', message: undefined }); } });
 let clock = 0;
-function apply() { options = loadOptions(); setComfort({ hold: options.hold, reach: options.reach, grace: options.steady ? 200 : 80 }); mouse.speed = options.speed; mouse.steady = options.steady; }
-function stop() { clearInterval(clock); coach.stop(); mouse.release(); gestures.reset(); path = null; dx = dy = 0; tracker?.stop(); tracker = null; for (const id of ['dot', 'ring', 'tip', 'note']) $(id).hidden = true; draw(); }
+function apply() { options = loadOptions(); setComfort({ hold: options.hold, reach: options.reach, grace: options.steady ? 200 : 80 }); mouse.speed = options.speed; mouse.steady = options.steady; if (wake.on !== options.wake) { wake.on = options.wake; wake.sleep(); } }
+function stop() { clearInterval(clock); coach.stop(); mouse.release(); gestures.reset(); wake.sleep(); path = null; dx = dy = 0; tracker?.stop(); tracker = null; for (const id of ['dot', 'ring', 'tip', 'note']) $(id).hidden = true; draw(); }
 async function start(r: number) {
   apply(); if (tracker) return;
   try {
     core ??= await Core.load(await fetchBytes(`${BASE}core.wasm`)); core.clearBook(); book.forEach((s, i) => s.samples.forEach(q => core.teach(i, toPath(q)))); if (r !== run) return;
     const mine = tracker = new Tracker({ base: BASE, core, onError: message => { stop(); report({ state: 'error', message }, r); }, onFrame: f => { coach.frame(f, false); frame(f); } });
     await mine.start(); if (r !== run) return void mine.stop();
-    coach.start(); clock = window.setInterval(() => coach.tick(performance.now()), 500); report({ state: 'on' }, r); say(magic() ? 'Hand control on. Magic mode' : 'Hand control on. Point to move, pinch to click');
+    coach.start(); clock = window.setInterval(() => coach.tick(performance.now()), 500); report({ state: 'on' }, r); say(magic() ? 'Magic mode. Show an open palm to begin' : 'Hand control on. Show an open palm, then point to move');
   } catch (e) {
     const n = (e as Error).name, m = (e as Error).message; if (m === 'stopped' || r !== run) return; stop();
     report({ state: 'error', message: n === 'NotAllowedError' ? 'Windows is blocking the camera. Open Settings, Privacy, Camera, and allow desktop apps.' : n === 'NotFoundError' ? 'No camera found. Plug one in and try again.' : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' : `Hand tracking couldn't start. ${m}`.slice(0, 220) }, r);

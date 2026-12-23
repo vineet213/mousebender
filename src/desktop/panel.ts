@@ -30,6 +30,7 @@ const pick = (id: string, list: readonly (readonly [string, string])[], now: num
 $('comfort').append(
   row('speed', 'Pointer speed', 'Slow is easier for small buttons', speed),
   row('click', 'Clicking', 'Turn off to point without clicking', tick('click', options.click, click => change({ click }))),
+  row('wake', 'Wake up', 'Ignore my hand until I show an open palm', tick('wake', options.wake, wake => change({ wake }))),
   row('steady', 'Shaky hands', 'Steadier pointer, more patient pinch', tick('steady', options.steady, steady => change({ steady }))),
   row('hold', 'Holding time', 'How long to hold a palm or thumb', pick('hold', HOLDS, options.hold, hold => change({ hold }))),
   row('reach', 'Arm reach', 'For drawing sigils and the laser', pick('reach', REACHES, options.reach, reach => change({ reach }))),

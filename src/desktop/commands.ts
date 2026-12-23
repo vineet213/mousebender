@@ -13,7 +13,7 @@ export type Command =
 
 /** `open` or a key, for each built-in shape. */
 export interface Choice { action: Key | 'open'; url?: string }
-export interface Options { speed: number; click: boolean; steady: boolean; hold: number; reach: number; choices: Record<string, Choice> }
+export interface Options { speed: number; click: boolean; wake: boolean; steady: boolean; hold: number; reach: number; choices: Record<string, Choice> }
 const CHOICES: Record<string, Choice> = {
   circle: { action: 'taskview' }, triangle: { action: 'play' }, square: { action: 'screenshot' }, y: { action: 'open', url: 'https://www.youtube.com/' }, g: { action: 'open', url: 'https://github.com/' },
   m: { action: 'open', url: 'https://mail.google.com/' }, n: { action: 'newtab' }, z: { action: 'reopentab' }, s: { action: 'nexttrack' }, caret: { action: 'showdesktop' }, star: { action: 'mute' },
@@ -29,7 +29,7 @@ export function cleanOptions(v: unknown): Options {
     return [id, typeof q.action === 'string' && Object.hasOwn(KEYS, q.action) ? { action: q.action as Key } : d];
   })) as Record<string, Choice>;
   const num = (k: string, lo: number, hi: number) => { const n = o[k]; return typeof n === 'number' && n >= lo && n <= hi ? n : 1; };
-  return { speed: num('speed', 0.4, 2.5), hold: num('hold', 0.7, 3), reach: num('reach', 0.5, 1.3), click: o.click !== false, steady: o.steady === true, choices };
+  return { speed: num('speed', 0.4, 2.5), hold: num('hold', 0.7, 3), reach: num('reach', 0.5, 1.3), click: o.click !== false, wake: o.wake !== false, steady: o.steady === true, choices };
 }
 export const describe = (c: Choice) => (c.action === 'open' ? `Open ${new URL(c.url!).hostname.replace(/^www\./, '')}` : KEYS[c.action]);
 const STORE = 'mb:desktop';
