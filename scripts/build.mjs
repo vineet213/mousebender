@@ -72,7 +72,7 @@ if (process.argv[1]?.endsWith('build.mjs')) {
   rmSync('dist', { recursive: true, force: true });
   await web('dist/web', false); await extension('dist/extension', false); if (DESKTOP) await desktop('dist/desktop', process.argv.includes('--desktop-test'));
   // Pure logic for the unit tests, and builds with test hooks for the browser tests. Never shipped.
-  await build({ ...base, minify: false, format: 'esm', entryPoints: ['src/shared/spells.ts', 'src/shared/gestures.ts', 'src/shared/core.ts', 'src/shared/sketch.ts', 'src/web/coach.ts', ...(DESKTOP ? ['src/desktop/mouse.ts', 'src/desktop/commands.ts'] : [])], outdir: 'dist/test', outbase: undefined, entryNames: '[name]' });
+  await build({ ...base, minify: false, format: 'esm', entryPoints: ['src/shared/spells.ts', 'src/shared/gestures.ts', 'src/shared/core.ts', 'src/shared/sketch.ts', 'src/web/coach.ts', 'src/shared/wake.ts', ...(DESKTOP ? ['src/desktop/mouse.ts', 'src/desktop/commands.ts'] : [])], outdir: 'dist/test', outbase: undefined, entryNames: '[name]' });
   if (process.argv.includes('--test')) { await web('dist/test/web', true); await extension('dist/test/extension', true); }
   console.log('Built dist/');
 }

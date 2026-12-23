@@ -3,7 +3,7 @@
 use crate::{hand, particles, sigil};
 use std::cell::UnsafeCell;
 
-const PATH: usize = 1024;
+const PATH: usize = 4096;
 const HANDS: usize = 2;
 
 struct World {
@@ -102,6 +102,16 @@ pub extern "C" fn particles_form(n: u32, len: u32, fx: f32, fy: f32, hue: f32, t
     let w = world();
     let p = w.path;
     field(w).form(n as usize, &p[..(len as usize).min(PATH) * 2], [fx, fy], hue, ttl);
+}
+#[no_mangle]
+pub extern "C" fn particles_loosen() {
+    field(world()).loosen();
+}
+#[no_mangle]
+pub extern "C" fn particles_morph(len: u32, hue: f32, ttl: f32) -> u32 {
+    let w = world();
+    let p = w.path;
+    field(w).morph(&p[..(len as usize).min(PATH) * 2], hue, ttl) as u32
 }
 #[no_mangle]
 pub extern "C" fn particles_force(i: u32, x: f32, y: f32, radius: f32, pull: f32, spin: f32) {

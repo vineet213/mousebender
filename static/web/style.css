@@ -49,6 +49,8 @@ nav a[aria-current]{background:var(--brush) center bottom 4px/calc(100% - 16px) 
 #cast{position:fixed;inset:0;pointer-events:none}
 .hero{position:absolute;left:var(--gutl);bottom:clamp(124px,19vh,200px);width:min(860px,calc(100% - var(--gutl) - var(--gutr)));display:grid;gap:18px;justify-items:start;transition:opacity .4s,transform .4s}
 .hero h1{font-size:clamp(38px,min(6.6vw,13vh),104px);line-height:.98}.hero h1 span{display:block}
+/* The headline is drawn in the water instead (liquid.ts). The text itself stays for reading aloud. */
+.liquid .hero h1,.liquid .panel h2{color:transparent}
 .hero p{font-size:18px;max-width:44ch;text-shadow:0 1px 10px rgb(0 26 32/.8)}
 .hero button{pointer-events:auto}
 .touched .hero{opacity:0;transform:translateY(16px);visibility:hidden;transition:opacity .4s,transform .4s,visibility 0s .4s}

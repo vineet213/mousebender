@@ -18,6 +18,8 @@ export class FX {
   quality = 1;
   /** 0..1, how far the hidden place has opened, and from where. */
   deep = 0; heart: XY = { x: 0.5, y: 0.5 };
+  /** How much of the liquid headline shows, 0..1. */
+  words = 0; private wordsTex: WebGLTexture;
   flash = 0; gravity = 0; calm: boolean; timeScale = 1;
   lenses: (Lens | null)[] = [null, null, null];
   w = 1; h = 1;
@@ -52,6 +54,7 @@ export class FX {
     this.lineBuf = buf(this.lines.byteLength);
     [4, 4, 1].reduce((off, n, i) => { gl.enableVertexAttribArray(i + 1); gl.vertexAttribPointer(i + 1, n, gl.FLOAT, false, LINE_FLOATS * 4, off * 4); gl.vertexAttribDivisor(i + 1, 1); return off + n; }, 0);
     gl.bindVertexArray(null);
+    this.wordsTex = gl.createTexture()!; this.setWords(null);
     this.resize();
   }
 
@@ -78,6 +81,13 @@ export class FX {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     return { tex, fbo, w, h };
+  }
+  /** A white-on-black picture of the headline, the size of the screen, or null for none. */
+  setWords(c: HTMLCanvasElement | null) {
+    const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.wordsTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    if (c) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
   private free(...ts: (Target | undefined)[]) { for (const t of ts) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fbo); } }
 
@@ -134,10 +144,12 @@ export class FX {
   /** A light trail through points, thick at the head, with rounded curves. */
   trail(p: readonly XY[], width: number, hue: number, alpha = 1, taper = true) {
     const n = p.length; if (n < 2) return;
-    const from = Math.max(0, n - 700);
+    const from = Math.max(0, n - 700); let thick = 1;
     for (let i = from; i < n - 1; i++) {
       const a = p[Math.max(0, i - 1)]!, b = p[i]!, c = p[i + 1]!, d = p[Math.min(n - 1, i + 2)]!, len = Math.hypot(c.x - b.x, c.y - b.y), steps = Math.min(6, Math.max(1, Math.round(len / 9)));
-      let prev = b; const f = i / n, col = ink(hue + f * 0.1), w = width * (taper ? 0.35 + 0.65 * f : 1);
+      let prev = b; const f = i / n, col = ink(hue + f * 0.1), slow = taper ? 1.55 - Math.min(1, len / 30) : 1;
+      // Like a loaded brush: heavy when slow, fine when quick, easing between the two.
+      thick += (slow - thick) * 0.18; const w = width * thick * (taper ? Math.min(1, 0.25 + i / 9) : 1);
       for (let s = 1; s <= steps; s++) {
         const t = s / steps, t2 = t * t, t3 = t2 * t;
         const q = { x: 0.5 * (2 * b.x + (c.x - a.x) * t + (2 * a.x - 5 * b.x + 4 * c.x - d.x) * t2 + (3 * b.x - a.x - 3 * c.x + d.x) * t3), y: 0.5 * (2 * b.y + (c.y - a.y) * t + (2 * a.y - 5 * b.y + 4 * c.y - d.y) * t2 + (3 * b.y - a.y - 3 * c.y + d.y) * t3) };
@@ -171,7 +183,7 @@ export class FX {
     for (const s of this.shocks) { s.r += dt * 1.25; s.k *= Math.exp(-dt * 2.3); }
     this.shocks = this.shocks.filter(s => s.r < 2 && s.k > 0.01);
     this.run('scene', null, u => {
-      this.bind(0, dye.a, u.dye); this.bind(1, this.blooms[0]!, u.bloom);
+      this.bind(0, dye.a, u.dye); this.bind(1, this.blooms[0]!, u.bloom); this.bind(2, vel.a, u.vel); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.wordsTex); gl.uniform1i(u.words!, 3); gl.uniform1f(u.wordsOn!, this.words);
       gl.uniform2f(u.res!, this.w, this.h); gl.uniform2f(u.px!, 1 / dye.a.w, 1 / dye.a.h); gl.uniform1f(u.time!, this.time % 3600);
       gl.uniform1f(u.deep!, this.deep); gl.uniform2f(u.heart!, this.heart.x, 1 - this.heart.y); gl.uniform1f(u.flash!, this.calm ? 0 : this.flash); gl.uniform1f(u.calm!, this.calm ? 1 : 0);
       const sh = new Float32Array(16), le = new Float32Array(12);

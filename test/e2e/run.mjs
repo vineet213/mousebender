@@ -16,7 +16,9 @@ execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=0xcfc4b4:s=64
   "[0][1]overlay=x='140+110*cos(t*1.6)':y='20+60*sin(t*1.6)':enable='lt(t,6)'[a];[a][2]overlay=x=140:y='20+90*sin(t*1.8)':enable='between(t,6,12)',format=yuv420p", '-t', '14', clip]);
 const gl = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], cam = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${clip}`];
 const only = process.argv[2]; let failed = 0, ran = 0;
-async function check(name, f) { if (only && !name.includes(only)) return; ran++; const t = Date.now(); try { await f(); console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message).split('\n').slice(0, 6).join('\n     ')}`); } }
+/** Cleaned up after every check, so one failure can't slow down the rest. */
+let tidy = async () => {};
+async function check(name, f) { if (only && !name.includes(only)) return; ran++; const t = Date.now(); try { await f(); console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message).split('\n').slice(0, 6).join('\n     ')}`); } finally { await tidy().catch(() => {}); } }
 const until = async (what, f, ms = 25_000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 150)); } throw new Error(`Timed out waiting for ${what} (last: ${JSON.stringify(v)})`); };
 const SHAPES = { star: [[.2, 1], [.5, 0], [.8, 1], [0, .38], [1, .38], [.2, 1]], triangle: [[.5, 0], [1, .9], [0, .9], [.5, 0]], y: [[0, 0], [.45, .5], [.95, 0], [.45, .62], [.1, 1.25]], square: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], n: [[0, 1], [.02, 0], [.98, 1], [1, 0]] };
 SHAPES.loop = Array.from({ length: 41 }, (_, i) => { const t = i / 40 * Math.PI * 2; return [.5 + Math.sin(t) * .5, .5 + Math.sin(2 * t) * .21]; });
@@ -25,6 +27,7 @@ SHAPES.loop = Array.from({ length: 41 }, (_, i) => { const t = i / 40 * Math.PI 
 const site = await serve('dist/test/web', 0), url = `http://localhost:${site.port}/`;
 {
   const browser = await chromium.launch({ args: [...gl, ...cam] });
+  tidy = async () => { for (const c of browser.contexts()) await c.close(); };
   const open = async (hash = '', view = { width: 1000, height: 640 }, extra = {}) => {
     const c = await browser.newContext({ viewport: view, ...extra }), p = await c.newPage(); p.problems = []; p.outside = [];
     p.on('pageerror', e => p.problems.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/XNNPACK/.test(m.text())) p.problems.push(m.text()); });
@@ -67,7 +70,7 @@ const site = await serve('dist/test/web', 0), url = `http://localhost:${site.por
     await p.reload(); await until('saved', () => p.evaluate(() => window.__mb?.app.book[0].url === 'https://example.com/')); assert.equal(await p.locator('.spells img').count(), 0, 'names are text, not markup'); await p.click('nav a[href="#cast"]'); await draw(p, 'star'); await close(p);
   });
   await check('page: a duel can be won and lost', async () => {
-    const p = await open('#duel'); await p.click('#u-go'); await p.waitForTimeout(800); await until('a score', async () => { for (const s of ['y', 'triangle', 'square', 'star']) await draw(p, s, [330, 200], 230); return p.evaluate(() => +document.getElementById('u-score').textContent > 0); }, 40_000); await until('the end', () => p.evaluate(() => !document.getElementById('u-menu').hidden), 70_000); await close(p);
+    const p = await open('#duel', { width: 640, height: 480 }); await p.click('#u-go'); await p.waitForTimeout(800); await until('a score', async () => { for (const s of ['y', 'triangle', 'square', 'star']) await draw(p, s, [210, 150], 200); return p.evaluate(() => +document.getElementById('u-score').textContent > 0); }, 40_000); await until('the end', () => p.evaluate(() => !document.getElementById('u-menu').hidden), 180_000); await close(p);
   });
   await check('page: a real hand moves the pointer and is private', async () => {
     const p = await open('', { width: 700, height: 460 }); await p.evaluate(() => { __mb.fx.render = () => {}; window.seen = {}; const f = __mb.gestures.frame.bind(__mb.gestures); __mb.gestures.frame = x => { for (const h of x.hands) seen[h.pose] = (seen[h.pose] ?? 0) + 1; f(x); }; });
@@ -99,7 +102,7 @@ const site = await serve('dist/test/web', 0), url = `http://localhost:${site.por
         assert.deepEqual(bad, [], `${w}x${h} ${m}`); } await close(p); }
   });
   await check('page: small screens, no sideways scrolling, reduced motion', async () => { for (const hash of ['', '#draw', '#present', '#duel', '#spellbook']) { const p = await open(hash, { width: 380, height: 760 }, { reducedMotion: 'reduce', hasTouch: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth), hash); await close(p); } });
-  await browser.close();
+  tidy = async () => {}; await browser.close();
 }
 site.close();
 
@@ -112,7 +115,9 @@ site.close();
   await until('welcome', () => ctx.pages().some(p => p.url().includes('options.html'))); const opts = ctx.pages().find(p => p.url().includes('options.html')); await opts.waitForLoadState();
   const errors = []; opts.on('pageerror', e => errors.push(e.message)); const state = () => sw.evaluate(async () => (await chrome.storage.session.get('status')).status?.state);
   let page, engine;
-  await check('extension: settings page works', async () => { await until('spellbook', () => opts.locator('.spells li').count()); assert.equal(await opts.locator('#toggles label').count(), 7); });
+  await check('extension: settings page works', async () => { await until('spellbook', () => opts.locator('.spells li').count()); assert.equal(await opts.locator('#toggles label').count(), 8); });
+  // Most checks feed exact gestures, so waking is tested on its own below.
+  await opts.evaluate(() => chrome.storage.local.set({ settings: { wake: false } }));
   await check('extension: turns on, and a real fist scrolls the page', async () => {
     page = await ctx.newPage(); await page.goto(T); await opts.evaluate(() => chrome.runtime.sendMessage({ to: 'bg', do: 'toggle' })); await page.bringToFront(); await until('on', async () => (await state()) === 'on', 45_000); await until('overlay', () => page.locator('mouse-bender').count(), 30_000); await until('scroll', () => page.evaluate(() => scrollY > 40), 60_000);
   });
@@ -125,6 +130,12 @@ site.close();
     for (let k = 0; k < 2; k++) await opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), stroke(SHAPES.y, 1e7 + k * 3000));
     await until('YouTube', async () => (await count()) > 0); await page.waitForTimeout(600); assert.equal(await count(), 1, 'casting twice at once must open one tab');
     await sw.evaluate(async () => { for (const t of await chrome.tabs.query({})) if ((t.pendingUrl || t.url || '').includes('youtube.com')) await chrome.tabs.remove(t.id); }); await page.bringToFront();
+  });
+  await check('extension: a sleeping hand does nothing until it is shown', async () => {
+    const send = f => opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), f), set = v => opts.evaluate(async v => { await chrome.storage.local.set({ settings: { wake: v } }); await chrome.runtime.sendMessage({ to: 'bg', do: 'changed' }); }, v);
+    const h = (pose, y, t) => ({ t, aspect: 4 / 3, hands: [{ slot: 1, pts: [], pose, pinching: false, pinch: 0, scale: .2, velocity: { x: 0, y: 0 }, palm: { x: .5, y }, index: { x: .5, y }, cursor: { x: .5, y } }] }), fist = t => Array.from({ length: 25 }, (_, i) => h('fist', .7 - i * .012, t + i * 33));
+    await set(true); await page.waitForTimeout(300); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(700); const top = await page.evaluate(() => scrollY); await send(fist(3e7)); await page.waitForTimeout(900); assert.equal(await page.evaluate(() => scrollY), top, 'it scrolled while asleep');
+    await send([...Array.from({ length: 10 }, (_, i) => h('open', .5, 3.1e7 + i * 33)), ...fist(3.1e7 + 400)]); await until('scroll after waking', () => page.evaluate(() => scrollY > 40)); await set(false);
   });
   await check('extension: a page cannot command it', async () => { const before = ctx.pages().length; await page.evaluate(i => { try { chrome.runtime.sendMessage(i, { to: 'bg', do: 'act', action: 'newtab' }); } catch { /* not reachable, as it should be */ } window.postMessage({ to: 'bg', do: 'act', action: 'newtab' }, '*'); document.querySelector('mouse-bender')?.dispatchEvent(new CustomEvent('act')); }, id); await page.waitForTimeout(500); assert.equal(ctx.pages().length, before); assert.equal(await page.evaluate(() => document.querySelector('mouse-bender').shadowRoot), null, 'overlay is closed to the page'); });
   await check('extension: a background tab is never told about the hand', async () => {

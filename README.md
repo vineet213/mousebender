@@ -15,6 +15,7 @@ It needs a normal webcam, and your video never leaves your computer.
 
 | Your hand | In the browser extension |
 |---|---|
+| ✋ Show an open palm for a moment | Wake it up. It ignores you until then |
 | 🤏 Pinch, draw a shape, let go | Cast a sigil: open a site, switch tabs, reload and more |
 | ✊ Move a fist up or down | Scroll |
 | ✋ Hold a palm still | Play or pause |
