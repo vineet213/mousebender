@@ -20,8 +20,9 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 `;
 
-export const SPLAT = HEAD + `uniform sampler2D t; uniform float aspect,r; uniform vec2 at; uniform vec3 c;
-void main(){ vec2 d=v-at; d.x*=aspect; o=vec4(texture(t,v).xyz+exp(-dot(d,d)/r)*c,1.); }`;
+export const SPLAT = HEAD + `uniform sampler2D t; uniform float aspect,r,cap; uniform vec2 at; uniform vec3 c;
+// Water can only hold so much ink: the fuller it is, the less a new drop adds.
+void main(){ vec2 d=v-at; d.x*=aspect; vec3 b=texture(t,v).xyz; float room=cap>0.?clamp(1.-dot(b,vec3(.34))/cap,0.,1.):1.; o=vec4(b+exp(-dot(d,d)/r)*c*room,1.); }`;
 export const ADVECT = HEAD + `uniform sampler2D vel,t; uniform vec2 px; uniform float dt,fade;
 void main(){ vec2 q=v-dt*texture(vel,v).xy*px; o=texture(t,q)/(1.+fade*dt); }`;
 export const CURL = HEAD + `uniform sampler2D vel; uniform vec2 px;

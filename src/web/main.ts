@@ -26,51 +26,55 @@ async function boot() {
   teach();
   const app: App = {
     fx, core, sound, get book() { return book; },
-    toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (e.hidden = true), 2600); },
+    toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (e.hidden = true), Math.max(2600, t.length * 75)); },
     recognise(path) { const f = core.find(path), spell = book[f.cls]; return spell && f.score >= CAST.score && f.margin >= CAST.margin ? { spell, score: f.score } : null; },
     setBook(b) { book = b; teach(); saveBook(b); },
     go(m) { location.hash = m; },
     reward(s: Spell, path: XY[]) {
       const c = centre(path), xs = path.map(p => p.x), ys = path.map(p => p.y), w = Math.max(140, Math.max(...xs) - Math.min(...xs)), h = Math.max(140, Math.max(...ys) - Math.min(...ys));
-      sound.cast(s.hue); fx.shock(c, 1.25); core.form(6500, dense(fit(s.samples[0]!, c.x - w / 2, c.y - h / 2, w, h), 9), c, s.hue, 2.5); core.burst(1500, c, { x: 0, y: 0 }, 1250, s.hue + 0.08, 1.3);
-      const k = ink(s.hue), k2 = ink(s.hue + 0.16); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = Math.min(w, h) * 0.3; fx.splat({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }, { x: Math.cos(a) * 900, y: Math.sin(a) * 900 }, i % 2 ? k : k2, 0.42, 2.2); }
+      sound.cast(s.hue); fx.shock(c, 1.25); core.form(6500, dense(fit(s.samples[0]!, c.x - w / 2, c.y - h / 2, w, h), 9), c, s.hue, 1.8); core.burst(1500, c, { x: 0, y: 0 }, 1250, s.hue + 0.08, 1.3);
+      const k = ink(s.hue), k2 = ink(s.hue + 0.16); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = Math.min(w, h) * 0.3; fx.splat({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }, { x: Math.cos(a) * 900, y: Math.sin(a) * 900 }, i % 2 ? k : k2, 0.26, 2.2); }
     },
   };
-  const secrets = new Secrets(app);
+  const secrets = new Secrets(app, () => drop());
   const cast = castMode(app, (s, at) => { if (s.id === 'heart') secrets.hearts(at); else secrets.enter(at); });
   const editor = bookUI({ core, get: () => book, set: b => app.setBook(b), toast: app.toast, teachAll: teach, host: $('book') });
   const spellbook: Mode = { enter() { $('spellbook').hidden = false; editor.render(); }, leave() { $('spellbook').hidden = true; }, end(p, ok) { if (ok) editor.stroke(p); }, scroll(dy) { $('spellbook').scrollTop -= dy * fx.h * 2.2; } };
   const modes: Record<string, Mode> = { cast, draw: drawMode(app, teach), present: presentMode(app), duel: duelMode(app), spellbook };
   const route = () => {
     const n = Object.hasOwn(modes, location.hash.slice(1)) ? location.hash.slice(1) : 'cast'; if (n === modeName) return;
-    mode.leave?.(); secrets.leave(); modeName = n; mode = modes[n]!; mode.enter?.();
+    drop(); mode.leave?.(); secrets.leave(); if (modeName) document.body.classList.remove(`in-${modeName}`); document.body.classList.add(`in-${n}`); modeName = n; mode = modes[n]!; mode.enter?.();
     document.querySelectorAll<HTMLAnchorElement>('nav a').forEach(a => (a.hash === `#${n}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   };
-  addEventListener('hashchange', route); route();
 
   // ---- Strokes, from any source, in pixels
   const speed = new Map<number, { p: XY; t: number }>(); let air: { p: XY[]; hue: number } | null = null;
+  const pens = new Map<number, XY[]>();
+  /** Lets go of every unfinished stroke, e.g. when the mode changes under it. */
+  function drop() { for (const [id, l] of pens) if (speed.has(10 + id)) finish(l, false, 10 + id); pens.clear(); gestures.release(); }
   const px = (p: XY): XY => ({ x: p.x * fx.w, y: p.y * fx.h });
   const begin = (p: XY, slot: number) => { speed.set(slot, { p, t: performance.now() }); if (secrets.active) return; sound.draw(0); if (modeName === 'spellbook') air = { p: [p], hue: 0.2 }; mode.start?.(p, slot); };
-  const go = (p: XY, slot: number) => { const s = speed.get(slot), t = performance.now(); if (s && t - s.t > 8) { if (!secrets.active) sound.draw((Math.hypot(p.x - s.p.x, p.y - s.p.y) / (t - s.t)) * 1000); speed.set(slot, { p, t }); } if (secrets.active) return; air?.p.push(p); mode.move?.(p, slot); };
+  const go = (p: XY, slot: number) => { const s = speed.get(slot), t = performance.now(); if (s && t - s.t > 8) { if (!secrets.active) sound.draw((Math.hypot(p.x - s.p.x, p.y - s.p.y) / (t - s.t)) * 1000); speed.set(slot, { p, t }); } if (secrets.active) return; air?.p.push(p); if (air) editor.preview(air.p.map(q => ({ x: q.x / fx.w, y: q.y / fx.h }))); mode.move?.(p, slot); };
   const finish = (path: XY[], ok: boolean, slot: number) => { speed.delete(slot); if (!speed.size) sound.draw(null); air = null; mode.end?.(path, ok && !secrets.active, slot); };
 
   // ---- Mouse, pen and touch
-  const pens = new Map<number, XY[]>(), where = (e: PointerEvent): XY => ({ x: e.clientX, y: e.clientY });
+  const where = (e: PointerEvent): XY => ({ x: e.clientX, y: e.clientY });
   let last: XY | null = null;
+  /** Fingers stand in for mouse buttons: one pulls, two push, three collapse. */
+  const touch = (e: PointerEvent) => (e.pointerType === 'touch' ? Math.min(3, pens.size) : e.buttons);
   canvas.addEventListener('contextmenu', e => { if (secrets.active) e.preventDefault(); });
   canvas.addEventListener('pointerdown', e => {
     sound.wake(); const p = where(e); canvas.setPointerCapture(e.pointerId);
-    if (secrets.active) { secrets.press(p, e.pointerType === 'touch' ? (pens.size ? 3 : 1) : e.buttons); pens.set(e.pointerId, [p]); return; }
+    if (secrets.active) { secrets.press(p, 0); pens.set(e.pointerId, [p]); secrets.press(p, touch(e)); return; }
     if (e.button) return; pens.set(e.pointerId, [p]); begin(p, 10 + e.pointerId);
   });
   canvas.addEventListener('pointermove', e => {
-    const p = where(e), l = pens.get(e.pointerId); if (secrets.active) { secrets.press(p, e.pointerType === 'touch' ? (pens.size > 1 ? 3 : 1) : e.buttons); last = p; return; }
+    const p = where(e), l = pens.get(e.pointerId); if (secrets.active) { secrets.press(p, touch(e)); last = p; return; }
     if (l) for (const q of e.getCoalescedEvents?.() ?? [e]) { const c = where(q); l.push(c); go(c, 10 + e.pointerId); }
     else if (last && (modeName === 'cast' || modeName === 'duel')) { const v = { x: (p.x - last.x) * 12, y: (p.y - last.y) * 12 }; fx.splat(p, v, ink(performance.now() / 9000), Math.min(0.05, Math.hypot(v.x, v.y) / 9000), 0.8); }
     last = p; if (modeName === 'present' && e.pointerType === 'mouse' && !l) mode.point?.(e.altKey ? p : null);
   });
-  const lift = (e: PointerEvent, ok: boolean) => { const l = pens.get(e.pointerId); pens.delete(e.pointerId); if (secrets.active) { secrets.press(where(e), e.pointerType === 'touch' ? 0 : e.buttons); if (l) speed.delete(10 + e.pointerId); return; } if (l) finish(l, ok, 10 + e.pointerId); };
+  const lift = (e: PointerEvent, ok: boolean) => { const l = pens.get(e.pointerId); pens.delete(e.pointerId); if (secrets.active) { secrets.press(where(e), touch(e)); return; } if (l) finish(l, ok, 10 + e.pointerId); };
   canvas.addEventListener('pointerup', e => lift(e, true)); canvas.addEventListener('pointercancel', e => lift(e, false));
   addEventListener('keydown', e => {
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return; sound.wake(); if (secrets.key(e)) { e.preventDefault(); return; } mode.key?.(e);
@@ -118,13 +122,21 @@ async function boot() {
   $('view-off').onclick = () => { $('view').hidden = true; app.toast('Preview hidden. The camera is still on.'); };
   const mute = () => { $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', String(!sound.on)); };
   sound.on = store.get('sound', true); mute(); $('mute').onclick = () => { sound.wake(); sound.set(!sound.on); store.set('sound', sound.on); mute(); };
+  if (matchMedia('(pointer: coarse)').matches) { const t = ['One finger pulls.', 'Two fingers push.', 'Three collapse.']; $('secret-help').querySelectorAll('span').forEach((e, i) => (e.textContent = t[i]!)); }
   $('secret-out').onclick = () => secrets.leave();
+
+  addEventListener('hashchange', route); route();
 
   // ---- Loop
   let then = performance.now(), idle = 0;
+  const tips = [0, 1].map(s => { const e = document.createElement('b'); e.hidden = true; $('cursors').append(e); return [s, e] as const; });
   const drawHands = (now: number) => {
-    if (!frame || now - frameAt > 260) return; const ahead = Math.min(0.03, (now - frame.t) / 1000) * 0.6; // lean into the motion to hide camera delay
-    for (const h of frame.hands) {
+    const f = frame && now - frameAt <= 260 ? frame : null;
+    // Over paper, slides and the spellbook the drawn hand would be hidden, so a plain cursor takes over.
+    const covered = !secrets.active && (modeName === 'spellbook' || !$('board').hidden || !$('slide').hidden);
+    for (const [s, e] of tips) { const h = covered && f?.hands.find(q => q.slot === s); e.hidden = !h; if (h) { const p = px(toScreen(h.cursor)); e.style.transform = `translate(${p.x}px,${p.y}px) scale(${1.25 - h.pinch * 0.5})`; e.classList.toggle('on', h.pinching); } }
+    if (!f) return; const ahead = Math.min(0.03, (now - f.t) / 1000) * 0.6; // lean into the motion to hide camera delay
+    for (const h of f.hands) {
       const deep = secrets.active, c = deep ? [0.8, 0.88, 1] as [number, number, number] : ink(0.42 + h.slot * 0.4), q = h.pts.map(p => px(toScreen({ x: p.x + h.velocity.x * ahead, y: p.y + h.velocity.y * ahead })));
       // Keep the drawn hand a natural size around its cursor rather than stretched over the screen.
       const at = px(toScreen({ x: h.cursor.x + h.velocity.x * ahead, y: h.cursor.y + h.velocity.y * ahead })), k = Math.min(1, 210 / Math.max(1, Math.hypot(q[0]!.x - q[9]!.x, q[0]!.y - q[9]!.y))); const z = q.map(p => ({ x: at.x + (p.x - at.x) * k, y: at.y + (p.y - at.y) * k }));
@@ -135,7 +147,7 @@ async function boot() {
   const loop = (now: number) => {
     requestAnimationFrame(loop); if (document.hidden || fx.lost) { then = now; return; }
     const real = Math.max(0.001, (now - then) / 1000), dt = Math.min(real, 0.05); then = now;
-    fx.resize(); secrets.frame(dt); mode.frame?.(dt, now); if (air) fx.trail(air.p, 6, air.hue); drawHands(now);
+    fx.resize(); secrets.frame(dt); if (!secrets.active) mode.frame?.(dt, now); if (air) fx.trail(air.p, 6, air.hue); drawHands(now);
     if (!fx.calm && (idle += dt) > 0.12 && !secrets.active) { idle = 0; const a = now / 5200, k = ink(now / 26000); fx.splat({ x: fx.w * (0.5 + 0.46 * Math.sin(a * 1.3)), y: fx.h * (0.62 + 0.34 * Math.cos(a)) }, { x: Math.cos(a * 1.3) * 340, y: -Math.sin(a) * 260 }, k, 0.085, 3.4); }
     fx.render(dt, real);
     if (camera === 'on' && !$('view').hidden && Math.floor(now / 500) !== Math.floor((now - real * 1000) / 500)) $('stats').textContent = tracker.stats.fps ? `${Math.round(tracker.stats.lag)} ms behind, ${Math.round(tracker.stats.fps)} fps` : 'Looking for your hand';

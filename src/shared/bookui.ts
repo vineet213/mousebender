@@ -5,13 +5,13 @@ import type { XY } from './types';
 import { el, glyph } from '../web/kit';
 
 export interface BookHost { core: Core; get(): Spell[]; set(b: Spell[]): void; toast(t: string): void; teachAll(): void; host: HTMLElement }
-export interface BookUI { render(): void; /** Feed a stroke drawn elsewhere, e.g. with a hand. */ stroke(path: XY[]): void; readonly teaching: boolean }
+export interface BookUI { render(): void; /** Feed a stroke drawn elsewhere, e.g. with a hand. */ stroke(path: XY[]): void; /** Show a stroke while it is drawn elsewhere. Positions are 0..1. */ preview(path: XY[]): void; readonly teaching: boolean }
 
 export function bookUI(o: BookHost): BookUI {
   let taught: number[][] = [], teaching = false;
   const options = (now: Action) => (Object.keys(ACTIONS) as Action[]).filter(a => a !== 'secret').map(a => el('option', { value: a, selected: a === now }, ACTIONS[a].label));
   const save = (b: Spell[]) => { o.set(b); render(); };
-  const patch = (id: string, p: Partial<Spell>) => o.set(o.get().map(s => (s.id === id ? { ...s, ...p } : s)));
+  const patch = (id: string, p: Partial<Spell>) => { note.replaceChildren(); o.set(o.get().map(s => (s.id === id ? { ...s, ...p } : s))); };
 
   function row(s: Spell) {
     const url = el('input', { type: 'text', inputMode: 'url', id: `url-${s.id}`, value: s.url ?? '', placeholder: 'example.com', maxLength: LIMITS.url, hidden: s.action !== 'open', 'aria-label': `Website for ${s.name}` });
@@ -23,16 +23,16 @@ export function bookUI(o: BookHost): BookUI {
     };
     pick.onchange = commit; url.onchange = commit;
     return el('li', {}, glyph(s, 54), el('div', { className: 'what' }, el('b', {}, s.name), pick, url, err),
-      el('button', { type: 'button', className: 'quiet', 'aria-label': `Remove ${s.name}`, onclick: () => { const b = o.get(); save(b.filter(q => q.id !== s.id)); offerUndo(b, s.name); } }, 'Remove'));
+      el('button', { type: 'button', className: 'quiet', 'aria-label': `Remove ${s.name}`, onclick: () => { const b = o.get(), i = b.findIndex(q => q.id === s.id); save(b.filter(q => q.id !== s.id)); offerUndo(`${s.name} removed. `, () => { const now = o.get(); if (!now.some(q => q.id === s.id)) save([...now.slice(0, i), s, ...now.slice(i)]); }); } }, 'Remove'));
   }
-  function offerUndo(before: Spell[], name: string) { note.replaceChildren(`${name} removed. `, el('button', { type: 'button', className: 'link', onclick: () => { save(before); note.replaceChildren(); } }, 'Undo')); }
+  function offerUndo(text: string, undo: () => void) { const b = el('button', { type: 'button', className: 'link', onclick: () => { undo(); note.replaceChildren(); add.focus(); } }, 'Undo'); note.replaceChildren(text, b); b.focus({ preventScroll: true }); }
 
   const pad = el('canvas', { className: 'pad', tabIndex: 0, 'aria-label': 'Draw your new sigil here, three times' }), note = el('p', { className: 'note', role: 'status' });
   const say = el('p', { className: 'say', role: 'status' }), name = el('input', { id: 'new-name', type: 'text', maxLength: LIMITS.name, placeholder: 'Lightning' }), act = el('select', { id: 'new-act' }, ...options('open')), link = el('input', { id: 'new-url', type: 'text', inputMode: 'url', placeholder: 'example.com', maxLength: LIMITS.url }), linkRow = el('label', { htmlFor: 'new-url' }, 'Website', link), form = el('form', { hidden: true }, el('label', { htmlFor: 'new-name' }, 'Name', name), el('label', { htmlFor: 'new-act' }, 'What it does', act), linkRow, el('div', { className: 'row' }, el('button', { type: 'submit', className: 'main' }, 'Save sigil'), el('button', { type: 'button', className: 'quiet', onclick: () => stop() }, 'Cancel')));
   act.onchange = () => { linkRow.hidden = act.value !== 'open'; };
   const teacher = el('section', { className: 'teach', hidden: true }, el('h3', {}, 'Teach a new sigil'), say, pad, form);
   const list = el('ul', { className: 'spells' }), file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'pack-file' });
-  let sure = 0; const reset = el('button', { type: 'button', className: 'quiet', onclick: () => { if (performance.now() - sure > 4000) { sure = performance.now(); reset.textContent = 'Tap again to reset everything'; setTimeout(() => (reset.textContent = 'Reset to defaults'), 4000); return; } sure = 0; reset.textContent = 'Reset to defaults'; const b = o.get(); save(defaults()); offerUndo(b, 'Your changes'); } }, 'Reset to defaults');
+  let sure = 0; const reset = el('button', { type: 'button', className: 'quiet', onclick: () => { if (performance.now() - sure > 4000) { sure = performance.now(); reset.textContent = 'Tap again to reset everything'; setTimeout(() => (reset.textContent = 'Reset to defaults'), 4000); return; } sure = 0; reset.textContent = 'Reset to defaults'; const b = o.get(); save(defaults()); offerUndo('Back to the original sigils. ', () => save(b)); } }, 'Reset to defaults');
   file.onchange = async () => {
     const f = file.files?.[0]; file.value = ''; if (!f) return;
     try {
@@ -43,8 +43,9 @@ export function bookUI(o: BookHost): BookUI {
       const b = [...mine, ...add]; save(b); note.replaceChildren(add.length ? `Added ${add.length} ${add.length === 1 ? 'sigil' : 'sigils'}.${links.length ? ` They can open: ${[...new Set(links)].join(', ')}. ` : ' '}` : 'You already have everything in that pack.', add.length ? el('button', { type: 'button', className: 'link', onclick: () => { save(mine); note.replaceChildren(); } }, 'Undo') : '');
     } catch (e) { note.textContent = (e as Error).message; }
   };
+  const add = el('button', { type: 'button', className: 'main', onclick: () => begin() }, 'Teach a new sigil');
   const share = () => { const u = URL.createObjectURL(new Blob([exportPack(o.get())], { type: 'application/json' })); el('a', { href: u, download: 'my-sigils.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
-  o.host.replaceChildren(el('div', { className: 'bar' }, el('button', { type: 'button', className: 'main', onclick: () => begin() }, 'Teach a new sigil'), el('button', { type: 'button', onclick: share }, 'Export'), el('button', { type: 'button', onclick: () => file.click() }, 'Import'), reset, file), note, teacher, list);
+  o.host.replaceChildren(el('div', { className: 'bar' }, add, el('button', { type: 'button', onclick: share }, 'Export'), el('button', { type: 'button', onclick: () => file.click() }, 'Import'), reset, file), note, teacher, list);
 
   function begin() { if (o.get().length >= LIMITS.spells) return o.toast(`Your spellbook is full at ${LIMITS.spells} sigils.`); taught = []; teaching = true; teacher.hidden = false; pad.hidden = false; form.hidden = true; name.value = ''; link.value = ''; step(); paint([]); teacher.scrollIntoView({ block: 'nearest' }); pad.focus({ preventScroll: true }); }
   function stop() { teaching = false; teacher.hidden = true; }
@@ -68,6 +69,6 @@ export function bookUI(o: BookHost): BookUI {
     if (!s) { say.textContent = !name.value.trim() ? 'Give your sigil a name.' : 'Use a normal web address, like example.com.'; (name.value.trim() ? link : name).focus(); return; }
     save([s, ...o.get()]); stop(); note.textContent = `${s.name} is in your spellbook. Go and cast it.`;
   };
-  function render() { list.replaceChildren(...o.get().filter(s => !s.hidden).map(row)); }
-  return { render, stroke: learn, get teaching() { return teaching; } };
+  function render() { const all = o.get().filter(s => !s.hidden).map(row); list.replaceChildren(...(all.length ? all : [el('li', { className: 'empty' }, 'Your spellbook is empty. Teach a sigil, import a pack, or reset to defaults.')])); }
+  return { render, stroke: learn, preview(p) { if (teaching && !pad.hidden) paint(p.map(q => ({ x: q.x * pad.clientWidth, y: q.y * pad.clientHeight }))); }, get teaching() { return teaching; } };
 }

@@ -21,7 +21,7 @@ export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & {
   }
   const card = (s: Spell | null) => {
     const c = $('card'); clearTimeout(hide);
-    c.replaceChildren(...(s ? [glyph(s, 56), el('div', {}, el('b', {}, s.name), el('span', {}, outcome(s))), s.action === 'open' && s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open it') : ''] : [el('div', {}, el('b', {}, 'Not sure about that one'), el('span', {}, 'Draw it bigger, in one stroke. Tap a sigil below to see how.'))]));
+    c.replaceChildren(...(s ? [glyph(s, 56), el('div', {}, el('b', {}, s.name), el('span', {}, outcome(s))), s.action === 'open' && s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open it') : ''] : [el('div', {}, el('b', {}, 'Not sure about that one'), el('span', {}, 'Draw it bigger, in one stroke. ' + (app.book.some(s => !s.hidden) ? 'Tap a sigil below to see how.' : 'Your spellbook is empty, so teach it one first.')))]));
     c.hidden = false; hide = window.setTimeout(() => (c.hidden = true), s ? 4200 : 2600);
   };
   return {

@@ -2,7 +2,7 @@
 html,body{height:auto;overflow:auto}body{user-select:text;background:var(--deep)}
 a{color:#ffb02e}
 .pop{width:340px;padding:18px;display:grid;gap:14px}.pop .logo{font-size:20px}
-#power{min-height:64px;font-size:19px;border-radius:18px;width:100%}#power[data-on=true]{background:var(--foam);border-color:var(--foam)}
+.pop #power{min-height:64px;font-size:19px;border-radius:18px;width:100%}.pop #power[data-on=true]{background:var(--foam);border-color:var(--foam)}
 #state{color:var(--dim);min-height:24px}
 .pop nav{display:grid;gap:8px;margin:0}.pop nav a{display:block;min-height:0;padding:4px 0;color:#ffb02e;text-decoration:underline;background:none}
 .moves{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:15px}.moves li{display:grid;grid-template-columns:96px 1fr;gap:8px}.moves b{font-weight:650}

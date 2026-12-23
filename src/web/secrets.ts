@@ -1,9 +1,9 @@
 /**
  * Hidden techniques. Cross your index and middle fingers and hold, or draw a loop or spiral,
  * or type "boundless". Inside:
- *   point / left-drag / 1        Inward:  everything falls towards you
- *   peace / right-drag / 2       Outward: everything is thrown away
- *   both hands together / 3      Collapse: the two meet
+ *   point / left-drag / one finger / 1            Inward:  everything falls towards you
+ *   peace / right-drag / two fingers / 2          Outward: everything is thrown away
+ *   both hands / both buttons / three fingers / 3 Collapse: the two meet
  */
 import type { Frame } from '../shared/types';
 import { toScreen } from '../shared/gestures';
@@ -18,19 +18,20 @@ type Blast = { at: XY; v: XY; t: number };
 
 export class Secrets {
   active = false;
-  private open = 0; private last = 0; private inward = orb(); private outward = orb(); private blast: Blast | null = null; private merge = 0;
+  private open = 0; private last = 0; private inward = orb(); private outward = orb(); private blast: Blast | null = null; private merge = 0; private handed = false;
   private typed = ''; private konami: string[] = []; private bolts: { pts: XY[]; t: number; w: number }[] = [];
   private mouse: XY = { x: 0, y: 0 };
   private bent: { e: HTMLElement; x: number; y: number; dx: number; dy: number }[] = [];
-  constructor(private app: App) {}
+  /** `release` lets go of any stroke in progress before the scene takes over. */
+  constructor(private app: App, private release: () => void) {}
   private get R() { return Math.min(this.app.fx.w, this.app.fx.h) * 0.075; }
 
   toggle(at: XY) { this.active ? this.leave() : this.enter(at); }
   enter(at: XY) {
-    const { fx, sound } = this.app; if (this.active) return;
-    this.active = true; this.last = performance.now(); this.merge = 0;
+    const { fx, sound } = this.app; if (this.active) return; this.release();
+    this.active = true; this.mouse = { ...at }; this.last = performance.now(); this.merge = 0;
     fx.heart = { x: 0.5 + (at.x / fx.w - 0.5) * 0.35, y: 0.46 + (at.y / fx.h - 0.5) * 0.2 };
-    fx.flash = 0.85; fx.wipe(0.25); fx.timeScale = 0.35; sound.hush(true);
+    fx.flash = 0.85; fx.wipe(0.06); fx.timeScale = 0.35; sound.hush(true);
     this.app.core.clearParticles();
     this.app.core.burst(2600, { x: fx.heart.x * fx.w, y: fx.heart.y * fx.h }, { x: 0, y: 0 }, 1500, BLUE, 7);
     document.body.classList.add('boundless'); $('secret-help').hidden = false;
@@ -83,7 +84,7 @@ export class Secrets {
     if (buttons & 2) this.hold(this.outward, p); else this.outward.want = 0;
   }
   hands(f: Frame) {
-    if (!this.active || !f.hands.length) return;
+    if (!this.active) return; if (!f.hands.length) { if (this.handed) { this.handed = false; this.inward.want = this.outward.want = 0; } return; } this.handed = true;
     const { w, h } = this.app.fx, px = (p: XY) => { const s = toScreen(p); return { x: s.x * w, y: s.y * h }; };
     let i = false, o = false;
     for (const q of f.hands) {

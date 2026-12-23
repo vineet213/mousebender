@@ -16,7 +16,7 @@ export function drawMode(app: App, teach: () => void): Mode {
   };
   const sync = () => {
     $('inks').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(!rubber && INKS[i] === color)));
-    $('d-snap').setAttribute('aria-pressed', String(snap)); $('d-rub').setAttribute('aria-pressed', String(rubber)); canvas.style.background = PAPER[paper]; $<HTMLSelectElement>('d-paper').value = paper; dirty = true;
+    $('d-snap').setAttribute('aria-pressed', String(snap)); $('d-rub').setAttribute('aria-pressed', String(rubber)); canvas.style.background = PAPER[paper]; document.body.classList.toggle('paper-white', paper === 'white'); $<HTMLSelectElement>('d-paper').value = paper; dirty = true;
   };
   INKS.forEach((k, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.setProperty('--ink', k); b.setAttribute('aria-label', ['White', 'Red', 'Yellow', 'Teal', 'Blue', 'Pink', 'Black'][i]! + ' ink'); b.onclick = () => { color = k; rubber = false; sync(); }; $('inks').append(b); });
   const undo = () => { if (art.undo()) { dirty = true; app.sound.tick(); } }, redo = () => { if (art.redo()) dirty = true; };
@@ -30,7 +30,7 @@ export function drawMode(app: App, teach: () => void): Mode {
   };
   const rub = (p: XY) => { if (art.erase(p, 18)) dirty = true; };
   return {
-    enter() { $('draw').hidden = canvas.hidden = false; sync(); draw(); }, leave() { $('draw').hidden = canvas.hidden = true; live.clear(); },
+    enter() { $('draw').hidden = canvas.hidden = false; sync(); draw(); }, leave() { $('draw').hidden = canvas.hidden = true; live.clear(); document.body.classList.remove('paper-white'); },
     start(p, slot) { if (rubber) return rub(p); live.set(slot, [p]); dirty = true; },
     move(p, slot) { if (rubber) return rub(p); const l = live.get(slot); if (!l) return; l.push(p); dirty = true; },
     end(path, _ok, slot) {

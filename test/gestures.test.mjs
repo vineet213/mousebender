@@ -38,6 +38,26 @@ test('a swipe fires once, in the right direction, and ignores the way back', () 
   const log = run([...go, ...[...go].reverse()]).filter(l => l[0] === 'swipe');
   assert.deepEqual(log, [['swipe', 'right']]);
 });
+test('a palm resting after a swipe is not a hold', () => {
+  const log = run([...many(8, i => ({ pose: 'open', palm: { x: 0.7 - i * 0.055, y: 0.5 } })), ...many(90, () => ({ pose: 'open', palm: { x: 0.315, y: 0.5 } }))]);
+  assert.deepEqual(names(log).filter(n => n === 'swipe' || n === 'hold'), ['swipe']);
+});
+test('a pose that flickers does not fire twice', () => {
+  const log = run([...many(40, () => ({ pose: 'crossed' })), ...many(3, () => ({ pose: 'none' })), ...many(60, () => ({ pose: 'crossed' }))]);
+  assert.equal(names(log).filter(n => n === 'hold').length, 1);
+});
+test('hold rings always go away', () => {
+  for (const after of [many(3, () => ({ pinching: true })), many(12, () => null), many(3, () => ({ pose: 'fist' }))]) {
+    const rings = []; const g = new Gestures({ holding: (_p, a) => rings.push(a) });
+    [...many(10, () => ({ pose: 'open' })), ...after].forEach((h, i) => g.frame({ t: 1000 + i * 33, aspect: 4 / 3, hands: h ? [hand(h)] : [] }));
+    assert.ok(Math.max(...rings) > 0.2); assert.equal(rings.at(-1), 0);
+  }
+});
+test('letting go of strokes keeps a held sign from firing again', () => {
+  let n = 0; const g = new Gestures({ hold: () => { n++; g.release(); } });
+  for (let i = 0; i < 120; i++) g.frame({ t: 1000 + i * 33, aspect: 4 / 3, hands: [hand({ pose: 'crossed' })] });
+  assert.equal(n, 1);
+});
 test('a fist scrolls and nothing else', () => {
   const log = run(many(20, i => ({ pose: 'fist', palm: { x: 0.5, y: 0.3 + i * 0.01 } })));
   assert.ok(log.length > 5 && log.every(l => l[0] === 'scroll' && l[1] > 0));

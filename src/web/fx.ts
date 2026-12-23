@@ -113,13 +113,15 @@ export class FX {
   /** Pour ink and push the water. */
   splat(at: XY, v: XY, color: RGB, amount = 1, radius = 1) {
     const gl = this.gl, x = at.x / this.w, y = 1 - at.y / this.h, asp = this.w / this.h;
-    const pour = (t: Pair, c: RGB, r: number) => {
-      this.run('splat', t.b, u => { this.bind(0, t.a, u.t); gl.uniform1f(u.aspect!, asp); gl.uniform2f(u.at!, x, y); gl.uniform1f(u.r!, r); gl.uniform3f(u.c!, ...c); });
+    const pour = (t: Pair, c: RGB, r: number, cap: number) => {
+      this.run('splat', t.b, u => { this.bind(0, t.a, u.t); gl.uniform1f(u.aspect!, asp); gl.uniform2f(u.at!, x, y); gl.uniform1f(u.r!, r); gl.uniform1f(u.cap!, cap); gl.uniform3f(u.c!, ...c); });
       [t.a, t.b] = [t.b, t.a];
     };
     const m = this.calm ? 0.4 : 1;
-    pour(this.vel, [v.x * m, -v.y * m, 0], 0.0011 * radius);
-    if (amount > 0) pour(this.dye, [color[0] * amount, color[1] * amount, color[2] * amount], 0.00042 * radius);
+    pour(this.vel, [v.x * m, -v.y * m, 0], 0.0011 * radius, 0);
+    // Pale inks carry more light, so they are poured thinner.
+    const k = amount * (1.15 - 0.62 * Math.min(...color));
+    if (amount > 0) pour(this.dye, [color[0] * k, color[1] * k, color[2] * k], 0.00042 * radius, 0.62);
   }
   shock(at: XY, power = 1) {
     if (this.calm) return;
@@ -158,7 +160,7 @@ export class FX {
     for (let i = 0; i < (this.quality < 0.5 ? 10 : 18); i++) { this.run('pressure', prs.b, u => { this.bind(0, prs.a, u.prs); this.bind(1, this.dvg, u.dvg); px(u); }); [prs.a, prs.b] = [prs.b, prs.a]; }
     this.run('project', vel.b, u => { this.bind(0, prs.a, u.prs); this.bind(1, vel.a, u.vel); px(u); }); [vel.a, vel.b] = [vel.b, vel.a];
     this.run('advect', vel.b, u => { this.bind(0, vel.a, u.vel); this.bind(0, vel.a, u.t); px(u); gl.uniform1f(u.dt!, dt); gl.uniform1f(u.fade!, 0.35); }); [vel.a, vel.b] = [vel.b, vel.a];
-    this.run('advect', dye.b, u => { this.bind(0, vel.a, u.vel); this.bind(1, dye.a, u.t); px(u); gl.uniform1f(u.dt!, dt); gl.uniform1f(u.fade!, 0.62 + this.deep * 0.5); }); [dye.a, dye.b] = [dye.b, dye.a];
+    this.run('advect', dye.b, u => { this.bind(0, vel.a, u.vel); this.bind(1, dye.a, u.t); px(u); gl.uniform1f(u.dt!, dt); gl.uniform1f(u.fade!, 0.95 + this.deep * 1.1); }); [dye.a, dye.b] = [dye.b, dye.a];
 
     let src = dye.a;
     this.blooms.forEach((b, i) => { this.run('blur', b, u => { this.bind(0, src, u.t); gl.uniform2f(u.px!, 1 / src.w, 1 / src.h); gl.uniform1f(u.cut!, i ? -1 : 0.25); }); src = b; });
