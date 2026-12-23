@@ -140,7 +140,7 @@ nav{order:3;width:100%;justify-content:space-between;gap:0}nav a{padding:0 6px}
 .dock{gap:0}.dock button:not(#inks *),.dock select{padding:0 9px;font-size:15px}.slim input{width:64px}.wide{display:none}
 #u-hud{gap:20px}.spells li{grid-template-columns:60px minmax(0,1fr)}.spells svg{width:60px;height:60px}}
 /* Short phones: the words matter more than the picture. */
-@media(max-width:860px) and (max-height:700px){#view .lens{display:none}#stats{min-height:0}}
+@media(max-width:860px) and (max-height:780px){.panel{bottom:28px;gap:12px}#view .lens{display:none}#stats{min-height:0}}
 @media(max-width:380px){header{gap:8px 6px}.logo{font-size:15px}.tools button{padding:0 8px;font-size:14px}nav a{padding:0 3px;font-size:15px}}
 @media(max-height:560px){.hero{bottom:88px;gap:9px}.hero h1{font-size:34px}.hero small{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

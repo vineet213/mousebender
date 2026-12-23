@@ -172,6 +172,10 @@ async function boot() {
   };
   requestAnimationFrame(loop);
   canvas.addEventListener('webglcontextlost', () => problem('The graphics card reset itself.', 'Reload the page to carry on. Your spellbook is saved.'));
+  // The bar wraps to more lines when text is large, so everything below it follows its real height.
+  const bar = document.querySelector('header')!, below = () => document.documentElement.style.setProperty('--top', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+  new ResizeObserver(below).observe(bar); below();
+
   // Test builds only: feed in hands without a camera. Removed from what ships.
   if (__TEST__) Object.assign(window, { __mb: { gestures, secrets, fx, core, tracker, app, defaults, frame: (f: Frame) => { frame = f; frameAt = performance.now(); gestures.frame(f); secrets.hands(f); } } });
 }
