@@ -9,7 +9,7 @@ import { castMode, centre, dense } from './cast';
 import { drawMode } from './draw';
 import { duelMode } from './duel';
 import { FX } from './fx';
-import { $, fit, loadBook, store, type App, type Mode } from './kit';
+import { $, fit, loadBook, saveBook, store, type App, type Mode } from './kit';
 import { ink } from './palette';
 import { presentMode } from './present';
 import { Secrets } from './secrets';
@@ -21,14 +21,14 @@ const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14,
 
 async function boot() {
   const core = await Core.load(await fetchBytes(`${BASE}core.wasm`)), canvas = $<HTMLCanvasElement>('gl'), fx = new FX(canvas, core), sound = new Sound();
-  let book = loadBook(), toastTimer = 0, mode: Mode = {}, modeName = '';
+  let book = await loadBook(), toastTimer = 0, mode: Mode = {}, modeName = '';
   const teach = () => { core.clearBook(); book.forEach((s, i) => s.samples.forEach(f => core.teach(i, toPath(f)))); };
   teach();
   const app: App = {
     fx, core, sound, get book() { return book; },
     toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (e.hidden = true), 2600); },
     recognise(path) { const f = core.find(path), spell = book[f.cls]; return spell && f.score >= CAST.score && f.margin >= CAST.margin ? { spell, score: f.score } : null; },
-    setBook(b) { book = b; teach(); store.set('book', b); },
+    setBook(b) { book = b; teach(); saveBook(b); },
     go(m) { location.hash = m; },
     reward(s: Spell, path: XY[]) {
       const c = centre(path), xs = path.map(p => p.x), ys = path.map(p => p.y), w = Math.max(140, Math.max(...xs) - Math.min(...xs)), h = Math.max(140, Math.max(...ys) - Math.min(...ys));
@@ -110,7 +110,7 @@ async function boot() {
       const s = await tracker.start(); camera = 'on'; label('Stop camera'); document.body.classList.add('touched'); $('view').hidden = false; const v = $<HTMLVideoElement>('preview'); v.srcObject = s; void v.play().catch(() => {});
       app.toast('Raise your hand. Pinch thumb and finger to draw.');
     } catch (e) {
-      const n = (e as Error).name, m = (e as Error).message; const mine = m === 'stopped'; stopCamera(); if (mine) return; console.warn('Camera or tracking failed:', e);
+      const n = (e as Error).name; if ((e as Error).message === 'stopped') return; stopCamera(); console.warn('Camera or tracking failed:', e);
       app.toast(n === 'NotAllowedError' ? 'The camera is blocked for this page. Allow it in the address bar, or draw with your mouse.' : n === 'NotFoundError' ? 'No camera found. You can draw with your mouse.' : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' : "Hand tracking couldn't start on this device. Drawing with your mouse works.");
     }
   }

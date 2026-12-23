@@ -55,4 +55,8 @@ export const store = {
   get<T>(k: string, fallback: T): T { try { const v = localStorage.getItem(`mb:${k}`); return v === null ? fallback : JSON.parse(v) as T; } catch { return fallback; } },
   set(k: string, v: unknown) { try { localStorage.setItem(`mb:${k}`, JSON.stringify(v)); } catch { /* private window or full: carry on without saving */ } },
 };
-export const loadBook = () => cleanBook(store.get<unknown>('book', null)) ?? defaults();
+
+/** Inside the extension the playground shares the extension's spellbook. On the web it uses the browser's own storage. */
+const ext = typeof chrome !== 'undefined' && location.protocol === 'chrome-extension:' && !!chrome.storage?.local;
+export const loadBook = async () => cleanBook(ext ? (await chrome.storage.local.get('book')).book : store.get<unknown>('book', null)) ?? defaults();
+export const saveBook = (book: Spell[]) => { if (ext) void chrome.storage.local.set({ book }).then(() => chrome.runtime.sendMessage({ to: 'bg', do: 'changed' })).catch(() => {}); else store.set('book', book); };

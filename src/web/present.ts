@@ -1,6 +1,7 @@
 /** Present: open a PDF or pictures, swipe between slides, point with a laser, pinch to mark things. */
 import type { XY } from '../shared/types';
 import { paint, type Stroke } from '../shared/sketch';
+import { privateWorker } from '../shared/tracker';
 import { $, type App, type Mode } from './kit';
 
 interface PdfPage { getViewport(o: { scale: number }): { width: number; height: number }; render(o: object): { promise: Promise<void> } }
@@ -19,8 +20,8 @@ export function presentMode(app: App): Mode {
     try {
       let next: Slide[], doc: Pdf | null = null;
       if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-        const lib = await import(/* @vite-ignore */ new URL('pdf/pdf.mjs', document.baseURI).href) as { GlobalWorkerOptions: { workerSrc: string }; getDocument(o: object): { promise: Promise<Pdf> } };
-        lib.GlobalWorkerOptions.workerSrc = new URL('pdf/pdf.worker.mjs', document.baseURI).href;
+        const lib = await import(/* @vite-ignore */ new URL('pdf/pdf.mjs', document.baseURI).href) as { GlobalWorkerOptions: { workerPort: Worker | null }; getDocument(o: object): { promise: Promise<Pdf> } };
+        lib.GlobalWorkerOptions.workerPort ??= privateWorker(new URL('pdf/pdf.worker.mjs', document.baseURI).href, true);
         // Scripts inside PDFs are never run, and nothing is fetched from elsewhere.
         doc = await lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false, enableXfa: false, disableAutoFetch: true, cMapUrl: new URL('pdf/cmaps/', document.baseURI).href, cMapPacked: true, standardFontDataUrl: new URL('pdf/fonts/', document.baseURI).href, wasmUrl: new URL('pdf/wasm/', document.baseURI).href }).promise;
         next = Array.from({ length: doc.numPages }, (_, i) => ({ page: i + 1 }));

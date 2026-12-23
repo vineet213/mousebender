@@ -63,6 +63,15 @@ const site = await serve('dist/test/web', 0), url = `http://localhost:${site.por
     await p.click('#cam'); await until('a pointing hand and a fist', () => p.evaluate(() => seen.point > 2 && seen.fist > 2), 90_000); assert.ok(!(await p.evaluate(() => seen.thumb)), 'fist mistaken for thumbs up');
     await p.click('#cam'); assert.equal(await p.evaluate(() => __mb.tracker.stream), null, 'camera released'); await close(p);
   });
+  await check('page: frantic camera clicking never leaves a camera on', async () => {
+    const p = await open(); await p.evaluate(() => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.tracks = []; navigator.mediaDevices.getUserMedia = async c => { await new Promise(r => setTimeout(r, 400)); const s = await g(c); tracks.push(...s.getTracks()); return s; }; const b = document.getElementById('cam'); b.click(); b.click(); b.click(); });
+    await until('one camera', () => p.evaluate(() => document.getElementById('cam').textContent === 'Stop camera')); assert.equal(await p.evaluate(() => tracks.filter(t => t.readyState === 'live').length), 1); await p.click('#cam'); assert.equal(await p.evaluate(() => tracks.filter(t => t.readyState === 'live').length), 0); await close(p);
+  });
+  await check('page: its worker cannot reach other servers either', async () => {
+    const other = createServer((_q, r) => { r.setHeader('access-control-allow-origin', '*'); r.end('x'); }); await new Promise(r => other.listen(0, '127.0.0.1', r)); const p = await open();
+    const reached = await p.evaluate(async u => { let w; const W = window.Worker; window.Worker = class extends W { constructor(...a) { super(...a); w ??= String(a[0]); } }; document.getElementById('cam').click(); while (!w) await new Promise(r => setTimeout(r, 50)); const src = URL.createObjectURL(new Blob([`fetch(${JSON.stringify(u)}).then(()=>postMessage(true),()=>postMessage(false))`])); return new Promise(r => { new W(src).onmessage = e => r({ blob: e.data, tracker: w }); }); }, `http://127.0.0.1:${other.address().port}/`);
+    assert.equal(reached.blob, false); assert.match(reached.tracker, /^blob:/, 'the tracker must start from a blob to inherit the policy'); other.close(); p.problems.length = 0; p.outside.length = 0; await close(p);
+  });
   await check('page: small screens, no sideways scrolling, reduced motion', async () => { for (const hash of ['', '#draw', '#present', '#duel', '#spellbook']) { const p = await open(hash, { width: 380, height: 760 }, { reducedMotion: 'reduce', hasTouch: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth), hash); await close(p); } });
   await browser.close();
 }
@@ -89,15 +98,26 @@ site.close();
       return [...pts.map(([x, y], i) => ({ t: t0 + i * 33, aspect: 4 / 3, hands: [hand(x, y, true)] })), { t: t0 + pts.length * 33, aspect: 4 / 3, hands: [hand(.1, 1.25, false)] }]; };
     for (let k = 0; k < 2; k++) await opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), stroke(SHAPES.y, 1e7 + k * 3000));
     await until('YouTube', async () => (await count()) > 0); await page.waitForTimeout(600); assert.equal(await count(), 1, 'casting twice at once must open one tab');
-    await ctx.pages().find(p => p.url().includes('youtube')).close(); await page.bringToFront();
+    await sw.evaluate(async () => { for (const t of await chrome.tabs.query({})) if ((t.pendingUrl || t.url || '').includes('youtube.com')) await chrome.tabs.remove(t.id); }); await page.bringToFront();
   });
   await check('extension: a page cannot command it', async () => { const before = ctx.pages().length; await page.evaluate(i => { try { chrome.runtime.sendMessage(i, { to: 'bg', do: 'act', action: 'newtab' }); } catch { /* not reachable, as it should be */ } window.postMessage({ to: 'bg', do: 'act', action: 'newtab' }, '*'); document.querySelector('mouse-bender')?.dispatchEvent(new CustomEvent('act')); }, id); await page.waitForTimeout(500); assert.equal(ctx.pages().length, before); assert.equal(await page.evaluate(() => document.querySelector('mouse-bender').shadowRoot), null, 'overlay is closed to the page'); });
+  await check('extension: a background tab is never told about the hand', async () => {
+    const spy = await ctx.newPage(); await spy.goto(`${T}/slides`); await until('script', () => sw.evaluate(async u => { const t = (await chrome.tabs.query({})).find(t => t.url === u); return chrome.tabs.sendMessage(t.id, { to: 'page', do: 'context' }).catch(() => 0); }, `${T}/slides`)); await page.bringToFront(); await page.waitForTimeout(500);
+    await sw.evaluate(async u => { const t = (await chrome.tabs.query({})).find(t => t.url === u); await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => { globalThis.got = 0; chrome.runtime.connect({ name: 'page' }).onMessage.addListener(() => { globalThis.got++; }); } }); }, `${T}/slides`);
+    const h = i => ({ t: 2e7 + i * 33, aspect: 1.33, hands: [{ slot: 1, pts: [], pose: 'none', pinching: i < 20, pinch: 1, scale: .2, velocity: { x: 0, y: 0 }, palm: { x: .5, y: .5 }, index: { x: .5, y: .5 }, cursor: { x: .5 + i * .01, y: .5 } }] });
+    await opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), Array.from({ length: 24 }, (_, i) => h(i))); await page.waitForTimeout(500);
+    assert.equal(await sw.evaluate(async u => { const t = (await chrome.tabs.query({})).find(t => t.url === u); return (await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => globalThis.got }))[0].result; }, `${T}/slides`), 0); await spy.close();
+  });
   await check('extension: actions reach videos, slides and tabs', async () => {
     const send = (p, what) => sw.evaluate(async ([u, w]) => { const t = (await chrome.tabs.query({})).find(t => t.url?.startsWith(u)); return chrome.tabs.sendMessage(t.id, { to: 'page', do: w }, { frameId: 0 }); }, [p, what]);
     assert.equal((await send(T, 'play')).done, true); await until('playing', () => page.evaluate(() => !v.paused)); assert.equal((await send(T, 'context')).video, true); await send(T, 'play'); assert.equal(await page.evaluate(() => v.paused), true); await send(T, 'top'); await until('top', () => page.evaluate(() => scrollY < 400));
     const s = await ctx.newPage(); await s.goto(`${T}/slides`); await until('ready', async () => (await send(`${T}/slides`, 'context').catch(() => null))?.slides); await send(`${T}/slides`, 'nextslide'); await send(`${T}/slides`, 'nextslide'); await send(`${T}/slides`, 'prevslide'); assert.equal(await s.evaluate(() => n), 2); await s.close();
   });
   await check('extension: page scripts cannot read the spellbook', async () => { const r = await sw.evaluate(async u => { const t = (await chrome.tabs.query({})).find(t => t.url?.startsWith(u)); return (await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => chrome.storage.local.get().then(() => 'readable', () => 'blocked') }))[0].result; }, T); assert.equal(r, 'blocked'); });
+  await check('extension: the playground runs offline and shares the spellbook', async () => {
+    const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto(`chrome-extension://${id}/app.html`); await until('start', () => p.evaluate(() => !!window.__mb)); await p.evaluate(() => { __mb.fx.adapt = () => {}; __mb.fx.quality = 0.4; __mb.fx.w = 0; __mb.fx.resize(); __mb.app.setBook(__mb.defaults().filter(s => s.id !== 'm')); });
+    await until('shared', () => sw.evaluate(async () => (await chrome.storage.local.get('book')).book?.length === 13)); const pdf = join(tmp, 'e.pdf'), q = await ctx.newPage(); await q.setContent('<h1>Hi</h1>'); await q.pdf({ path: pdf }); await q.close(); await p.goto(`chrome-extension://${id}/app.html#present`); await until('start', () => p.evaluate(() => !!window.__mb)); await p.setInputFiles('#p-file', pdf); await until('pdf', () => p.evaluate(() => document.getElementById('p-count').textContent === '1 / 1')); await p.close();
+  });
   await check('extension: turns off and releases the camera', async () => { await opts.evaluate(() => chrome.runtime.sendMessage({ to: 'bg', do: 'toggle' })); await until('off', async () => (await state()) === 'off'); assert.equal(await sw.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length), 0); await until('overlay gone', async () => !(await page.locator('mouse-bender').count())); assert.deepEqual(errors, []); });
   await ctx.close(); test.close();
 }

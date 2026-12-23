@@ -25,7 +25,7 @@ async function power(on: boolean, why?: Status) {
     await setStatus({ state: 'starting' });
     try { if (!(await running())) await chrome.offscreen.createDocument({ url: ENGINE, reasons: ['USER_MEDIA' as chrome.offscreen.Reason], justification: 'Reads the camera to recognise hand gestures. Video is processed on this device and never stored or sent.' }); }
     catch (e) { if (!(await running())) return setStatus({ state: 'error', message: String((e as Error).message ?? e) }); }
-    await engine({ to: 'engine', do: 'start', ...(await load()) });
+    await engine({ to: 'engine', do: 'start', ...(await load()) }); await focus();
   } else {
     await engine({ to: 'engine', do: 'stop' });
     if (await running()) await chrome.offscreen.closeDocument().catch(() => {});
@@ -75,18 +75,30 @@ async function swipe(dir: 'left' | 'right') {
   if (c.slides) await page(tab.id, on ? 'nextslide' : 'prevslide'); else if (c.video) await page(tab.id, on ? 'ahead' : 'rewind'); else await step(tab, on ? 1 : -1);
 }
 
+/** Is this address on a site the person has allowed? Addresses of other sites aren't visible to us at all. */
+const allowed = async (url?: string) => { try { return !!url && /^https?:/.test(url) && await chrome.permissions.contains({ origins: [`${new URL(url).origin}/*`] }); } catch { return false; } };
+/** Tells the camera page which tab may see the hand: the one in front, on an allowed site, or none. */
+async function focus() {
+  if (!(await running())) return;
+  const w = await chrome.windows.getLastFocused().catch(() => null), t = w?.focused ? (await chrome.tabs.query({ active: true, windowId: w.id }))[0] : undefined;
+  await engine({ to: 'engine', do: 'focus', tab: t?.id && (await allowed(t.url)) ? t.id : 0 });
+}
+chrome.tabs.onActivated.addListener(() => void focus());
+chrome.windows.onFocusChanged.addListener(() => void focus());
+chrome.tabs.onUpdated.addListener((_id, c, t) => { if (t.active && (c.url || c.status === 'complete')) void focus(); });
+
 const mine = (s: chrome.runtime.MessageSender, file: string) => s.id === chrome.runtime.id && s.url?.split(/[?#]/)[0] === chrome.runtime.getURL(file);
 chrome.runtime.onMessage.addListener((m: Control | FromEngine | { to: 'bg'; do: 'hello' }, sender, reply) => {
   if (sender.id !== chrome.runtime.id || m?.to !== 'bg') return;
   // Pages may only ask whether the extension is on. A hijacked page cannot trigger anything else.
-  if (m.do === 'hello') { void Promise.all([status(), load()]).then(([s, { settings: { trail } }]) => reply({ on: s.state === 'on' || s.state === 'starting', trail })); return true; }
-  if (mine(sender, ENGINE)) {
+  if (m.do === 'hello') { void Promise.all([status(), load(), allowed(sender.url)]).then(([s, { settings: { trail } }, ok]) => reply({ on: ok && (s.state === 'on' || s.state === 'starting'), trail })); return true; }
+  if (!sender.tab && mine(sender, ENGINE)) {
     if (m.do === 'act' && Object.hasOwn(ACTIONS, m.action)) void act(m.action, m.spell).catch(console.warn);
     else if (m.do === 'swipe') void swipe(m.dir === 'left' ? 'left' : 'right').catch(console.warn);
-    else if (m.do === 'state') void inTurn(() => (m.status.state === 'on' || m.status.state === 'starting' ? setStatus(m.status) : power(false, m.status)));
+    else if (m.do === 'state') void inTurn(async () => { const up = m.status.state === 'on' || m.status.state === 'starting'; if (!up) await power(false, m.status); else if (await running()) await setStatus(m.status); });
     return;
   }
-  if (mine(sender, 'popup.html') || mine(sender, 'options.html')) {
+  if (['popup.html', 'options.html', 'app.html'].some(f => mine(sender, f))) {
     if (m.do === 'toggle') void toggle();
     else if (m.do === 'status') { void status().then(reply); return true; }
     else if (m.do === 'changed') void load().then(v => engine({ to: 'engine', do: 'update', ...v }));
@@ -109,6 +121,10 @@ async function syncSites() {
   for (const t of await chrome.tabs.query({ url: origins })) if (t.id && !t.discarded) chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['content.js'] }).catch(() => {});
 }
 chrome.permissions.onAdded.addListener(() => void inTurn(syncSites));
-chrome.permissions.onRemoved.addListener(() => void inTurn(syncSites));
+chrome.permissions.onRemoved.addListener(() => void inTurn(async () => {
+  await syncSites(); await focus();
+  // Pages that were just disallowed go quiet at once. Allowed ones ask again and come back.
+  await everyPage({ to: 'page', do: 'power', on: false }); if ((await status()).state === 'on') for (const t of await chrome.tabs.query({})) if (t.id && await allowed(t.url)) chrome.tabs.sendMessage(t.id, { to: 'page', do: 'power', on: true }).catch(() => {});
+}));
 chrome.runtime.onInstalled.addListener(d => { void inTurn(syncSites); if (d.reason === 'install') void chrome.tabs.create({ url: 'options.html?welcome' }); });
 chrome.runtime.onStartup.addListener(() => void setStatus({ state: 'off' }));

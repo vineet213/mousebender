@@ -1,6 +1,6 @@
 // Bundles the web app and the extension into dist/.
 import { build } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const MP = 'vendor/mediapipe';
 /**
@@ -37,24 +37,30 @@ function shared(out) {
   mkdirSync(`${out}/fonts`, { recursive: true });
   cpSync('node_modules/@fontsource/dela-gothic-one/files/dela-gothic-one-latin-400-normal.woff2', `${out}/fonts/dela.woff2`);
   cpSync('node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2', `${out}/fonts/instrument.woff2`);
-  for (const f of ['LICENSE', 'THIRD_PARTY.md']) if (existsSync(f)) cpSync(f, `${out}/${f}`);
+  mkdirSync(`${out}/licenses`, { recursive: true });
+  for (const [from, to] of [['LICENSE', 'Mousebender.txt'], ['THIRD_PARTY.md', 'THIRD_PARTY.md'], [`${MP}/LICENSE`, 'Apache-2.0.txt'], [`${MP}/NOTICE`, 'MediaPipe-NOTICE.txt'], ['node_modules/@fontsource/dela-gothic-one/LICENSE', 'Dela-Gothic-One.txt'], ['node_modules/@fontsource-variable/instrument-sans/LICENSE', 'Instrument-Sans.txt']]) cpSync(from, `${out}/licenses/${to}`);
 }
 
-async function web(out, test) {
-  shared(out); cpSync('static/web', out, { recursive: true });
+function pdfFiles(out) {
   const pdf = 'node_modules/pdfjs-dist';
   mkdirSync(`${out}/pdf`, { recursive: true });
   cpSync(`${pdf}/build/pdf.min.mjs`, `${out}/pdf/pdf.mjs`); cpSync(`${pdf}/build/pdf.worker.min.mjs`, `${out}/pdf/pdf.worker.mjs`);
   for (const [a, b] of [['cmaps', 'cmaps'], ['standard_fonts', 'fonts'], ['wasm', 'wasm']]) cpSync(`${pdf}/${a}`, `${out}/pdf/${b}`, { recursive: true });
+}
+async function web(out, test) {
+  shared(out); cpSync('static/web', out, { recursive: true }); pdfFiles(out);
   await build({ ...base, define: { __TEST__: String(test) }, entryPoints: { app: 'src/web/main.ts', 'engine/tracker.worker': 'src/shared/tracker.worker.ts' }, outdir: out });
 }
 async function extension(out, test) {
-  shared(out); cpSync('static/extension', out, { recursive: true }); cpSync('static/web/style.css', `${out}/base.css`);
+  shared(out); cpSync('static/extension', out, { recursive: true }); cpSync('static/web/style.css', `${out}/base.css`); pdfFiles(out);
+  // The whole playground, offline. The extension's own security policy replaces the page's.
+  cpSync('static/web/style.css', `${out}/style.css`); cpSync('static/web/icon.svg', `${out}/icon.svg`);
+  writeFileSync(`${out}/app.html`, readFileSync('static/web/index.html', 'utf8').replace(/<!-- Nothing on this page[^>]*-->\s*<meta http-equiv[^>]*>\s*/, ''));
   if (test) { // tests can't click the browser's own permission prompt
     const m = JSON.parse(readFileSync(`${out}/manifest.json`, 'utf8')); m.host_permissions = m.optional_host_permissions; delete m.optional_host_permissions; writeFileSync(`${out}/manifest.json`, JSON.stringify(m));
   }
   const parts = ['background', 'offscreen', 'content', 'popup', 'options'];
-  await build({ ...base, define: { __TEST__: String(test) }, entryPoints: { ...Object.fromEntries(parts.map(p => [p, `src/extension/${p}.ts`])), 'engine/tracker.worker': 'src/shared/tracker.worker.ts' }, outdir: out });
+  await build({ ...base, define: { __TEST__: String(test) }, entryPoints: { app: 'src/web/main.ts', ...Object.fromEntries(parts.map(p => [p, `src/extension/${p}.ts`])), 'engine/tracker.worker': 'src/shared/tracker.worker.ts' }, outdir: out });
 }
 if (process.argv[1]?.endsWith('build.mjs')) {
   rmSync('dist', { recursive: true, force: true });

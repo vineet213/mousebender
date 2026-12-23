@@ -29,7 +29,7 @@ export type FromEngine =
   | { to: 'bg'; do: 'swipe'; dir: 'left' | 'right' }
   | { to: 'bg'; do: 'state'; status: Status };
 /** Background to camera page. */
-export type ToEngine = { to: 'engine'; do: 'start' | 'update'; book: Spell[]; settings: Settings } | { to: 'engine'; do: 'stop' } | { to: 'engine'; do: 'draw'; on: boolean };
+export type ToEngine = { to: 'engine'; do: 'start' | 'update'; book: Spell[]; settings: Settings } | { to: 'engine'; do: 'stop' } | { to: 'engine'; do: 'draw'; on: boolean } | { to: 'engine'; do: 'focus'; tab: number };
 /** Background to pages. */
 export type ToPage = { to: 'page'; do: 'power'; on: boolean } | { to: 'page'; do: Action | 'context'; sub?: boolean } | { to: 'page'; do: 'say'; text: string };
 export interface PageReply { done?: boolean; slides?: boolean; video?: boolean; draw?: boolean }

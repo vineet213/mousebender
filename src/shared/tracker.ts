@@ -28,38 +28,54 @@ export async function fetchBytes(url: string, onProgress?: (bytes: number) => vo
   return new Blob(parts as BlobPart[]).arrayBuffer();
 }
 
+/**
+ * A page's security policy does not reach workers loaded by address, but does reach workers made
+ * from a blob. So on the web the worker starts from a one-line blob, and is just as unable to
+ * contact other servers as the page. Extensions already apply their policy to workers.
+ */
+export function privateWorker(url: string, module = false): Worker {
+  const type = module ? 'module' : 'classic';
+  if (location.protocol === 'chrome-extension:') return new Worker(url, { type });
+  const blob = URL.createObjectURL(new Blob([module ? `import ${JSON.stringify(url)};` : `importScripts(${JSON.stringify(url)});`], { type: 'text/javascript' }));
+  const w = new Worker(blob, { type }); setTimeout(() => URL.revokeObjectURL(blob), 60_000); return w;
+}
+
 export class Tracker {
   readonly stats: Stats = { fps: 0, ms: 0, lag: 0, delegate: '' };
   stream: MediaStream | null = null;
   private worker: Worker | null = null;
   private video: HTMLVideoElement | null = null;
+  /** Goes up on every start and stop, so a slow start can tell it has been overtaken. */
+  private run = 0; private watchdog = 0;
   private failures = 0; private busy = false; private stopped = false;
   private lastHand = 0; private lastSent = 0; private lastDone = 0;
   private slots: ({ t: number; x: number; y: number } | null)[] = [null, null];
   constructor(private o: TrackerOptions) {}
 
   async start(): Promise<MediaStream> {
-    this.stopped = false;
+    const run = ++this.run; this.stopped = false;
     // Camera first: the prompt should follow the click directly.
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, min: 15 }, facingMode: 'user' },
     }).catch(e => (e?.name === 'OverconstrainedError' ? navigator.mediaDevices.getUserMedia({ video: true }) : Promise.reject(e)));
+    // Turned off, or started again, while the permission prompt was open: this camera must not stay on.
+    if (run !== this.run) { stream.getTracks().forEach(t => t.stop()); throw new Error('stopped'); }
     this.stream = stream;
-    if (this.stopped) { this.stop(); throw new Error('stopped'); }
     try {
       const model = await fetchBytes(`${this.o.base}hand_landmarker.task`, n => this.o.onProgress?.(Math.min(0.9, n / 7_819_105)));
+      if (run !== this.run) throw new Error('stopped');
       await this.boot(model);
-      if (this.stopped) throw new Error('stopped');
+      if (run !== this.run) throw new Error('stopped');
       stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (!this.stopped) this.o.onError?.('The camera was disconnected.'); });
       this.lastHand = performance.now();
       this.pump(stream);
       this.o.onProgress?.(1);
       return stream;
-    } catch (e) { this.stop(); throw e; }
+    } catch (e) { if (run !== this.run) { stream.getTracks().forEach(t => t.stop()); throw new Error('stopped'); } this.stop(); throw e; }
   }
 
   stop() {
-    this.stopped = true;
+    this.stopped = true; this.run++; clearInterval(this.watchdog);
     this.stream?.getTracks().forEach(t => t.stop());
     this.stream = null;
     this.worker?.terminate(); this.worker = null;
@@ -70,11 +86,17 @@ export class Tracker {
 
   private boot(model: ArrayBuffer) {
     return new Promise<void>((ok, fail) => {
-      const w = this.worker = new Worker(`${this.o.base}tracker.worker.js`);
-      const timer = setTimeout(() => fail(new Error('Hand tracking took too long to start.')), 45_000);
-      w.onerror = e => { clearTimeout(timer); fail(new Error(e.message || 'Hand tracking could not start.')); };
+      const w = this.worker = privateWorker(`${this.o.base}tracker.worker.js`);
+      const timer = setTimeout(() => fail(new Error('Hand tracking took too long to start.')), 45_000); let ready = false;
+      const lost = () => { if (this.worker === w) this.o.onError?.('Hand tracking stopped working. Try starting the camera again.'); };
+      w.onerror = e => { clearTimeout(timer); if (ready) lost(); else fail(new Error(e.message || 'Hand tracking could not start.')); };
       w.onmessage = ({ data }) => {
-        if (data.type === 'ready') { this.stats.delegate = data.delegate; clearTimeout(timer); ok(); }
+        if (data.type === 'ready') {
+          this.stats.delegate = data.delegate; clearTimeout(timer); if (ready) return; ready = true;
+          // If a frame never comes back, say so and release the camera instead of watching silently.
+          this.watchdog = setInterval(() => { if (this.busy && performance.now() - this.lastSent > 20_000) lost(); }, 4000) as unknown as number;
+          ok();
+        }
         else if (data.type === 'error') { clearTimeout(timer); fail(new Error(data.message)); }
         else if (data.type === 'frame') { this.busy = false; if (data.frame) { this.failures = 0; this.receive(data.frame); } else if (++this.failures === 45) this.o.onError?.('Hand tracking stopped working. Try starting the camera again.'); }
       };

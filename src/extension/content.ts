@@ -112,8 +112,8 @@ function receive(m: Live) {
 
 function link() {
   if (!top || !alive()) return; const want = on && document.visibilityState === 'visible';
-  if (want && !port) { try { port = chrome.runtime.connect({ name: 'page' }); port.onMessage.addListener((m: Live) => receive(m)); port.onDisconnect.addListener(() => { port = null; void chrome.runtime?.lastError; }); } catch { port = null; } }
-  else if (!want && port) { port.disconnect(); port = null; lines.clear(); if (host) { dot.hidden = ring.hidden = true; kick(); } }
+  if (want && !port) { try { port = chrome.runtime.connect({ name: 'page' }); port.onMessage.addListener((m: Live) => receive(m)); port.onDisconnect.addListener(() => { port = null; drawing = false; void chrome.runtime?.lastError; }); } catch { port = null; } }
+  else if (!want && port) { port.disconnect(); port = null; lines.clear(); drawing = false; if (host) { dot.hidden = ring.hidden = true; kick(); } }
 }
 const power = (v: boolean) => { on = v; if (!v) { drawing = false; lines.clear(); art.clear(); host?.remove(); host = null; } link(); };
 const hear = (m: ToPage, s: chrome.runtime.MessageSender, reply: (r: PageReply) => void) => {

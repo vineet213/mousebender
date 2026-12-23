@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png' };
-export function serve(dir = 'dist/web', port = Number(process.env.PORT) || 5173) {
+export function serve(dir = 'dist/web', port = Number(process.env.PORT) || 47217) {
   const root = resolve(dir);
   const s = createServer((q, r) => {
     try {

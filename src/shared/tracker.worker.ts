@@ -52,9 +52,9 @@ self.onmessage = async ({ data }: MessageEvent) => {
   }
   if (data.type !== 'frame') return;
   const image = data.image as ImageBitmap | VideoFrame;
-  const bitmap = image instanceof ImageBitmap ? image : await createImageBitmap(image);
-  if (bitmap !== image) (image as VideoFrame).close();
+  let bitmap: ImageBitmap | null = null;
   try {
+    bitmap = image instanceof ImageBitmap ? image : await createImageBitmap(image);
     if (!finder) return void self.postMessage({ type: 'frame', frame: null });
     const begin = performance.now();
     last = Math.max(last + 1, Math.round(data.t)); // timestamps must always rise
@@ -69,5 +69,5 @@ self.onmessage = async ({ data }: MessageEvent) => {
   } catch (e) {
     await watch(0, true);
     self.postMessage({ type: 'frame', frame: null, message: String(e).slice(0, 300) });
-  } finally { bitmap.close(); }
+  } finally { bitmap?.close(); if (image !== bitmap) image.close(); }
 };

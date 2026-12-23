@@ -12,13 +12,15 @@ let core: Core, tracker: Tracker | null = null, book: Spell[] = [], set: Setting
 const tell = (m: FromEngine) => void chrome.runtime.sendMessage(m).catch(() => {});
 const report = (status: Status) => tell({ to: 'bg', do: 'state', status });
 
-// Visible pages connect here to show trails and scroll. Only the newest one is used.
-const pages: chrome.runtime.Port[] = [];
+// Pages connect here to show trails and scroll. Only the tab in front, as named by the background
+// script, is ever sent anything. A page cannot put itself forward.
+const pages = new Map<number, chrome.runtime.Port>(); let front = 0;
 chrome.runtime.onConnect.addListener(p => {
   if (p.name !== 'page' || p.sender?.id !== chrome.runtime.id || !p.sender.tab || p.sender.frameId !== 0) return;
-  pages.push(p); drawing = false; p.onDisconnect.addListener(() => { const i = pages.indexOf(p); if (i >= 0) { if (i === pages.length - 1) drawing = false; pages.splice(i, 1); } });
+  const id = p.sender.tab.id ?? 0; pages.set(id, p); if (id === front) drawing = false;
+  p.onDisconnect.addListener(() => { if (pages.get(id) === p) { pages.delete(id); if (id === front) drawing = false; } });
 });
-const live = (m: Live) => { try { pages[pages.length - 1]?.postMessage(m); } catch { /* the page has just gone */ } };
+const live = (m: Live) => { try { pages.get(front)?.postMessage(m); } catch { /* the page has just gone */ } };
 
 function finish(path: XY[], ok: boolean, slot: number) {
   // Drawing on the page: keep the line, don't cast.
@@ -27,7 +29,7 @@ function finish(path: XY[], ok: boolean, slot: number) {
   if (!ok || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 0.9) return live({ k: 'end', slot, hit: null, quiet: true });
   const f = core.find(p), s = book[f.cls];
   if (!s || f.score < CAST.score || f.margin < CAST.margin) return live({ k: 'end', slot, hit: null });
-  live({ k: 'end', slot, hit: { name: s.name, hue: s.hue, what: s.action === 'open' && s.url ? new URL(s.url).hostname : ACTIONS[s.action].label } });
+  live({ k: 'end', slot, hit: { name: s.name, hue: s.hue, what: s.action === 'secret' ? 'something hidden. Draw it in the playground' : s.action === 'open' && s.url ? new URL(s.url).hostname : ACTIONS[s.action].label } });
   if (s.action !== 'secret') tell({ to: 'bg', do: 'act', action: s.action, spell: s.id });
 }
 const HOLDS: Partial<Record<Hold, [keyof Settings, 'play' | 'mute']>> = { open: ['palm', 'play'], thumb: ['mute', 'mute'] };
@@ -61,5 +63,5 @@ async function start(b: Spell[], s: Settings) {
 }
 chrome.runtime.onMessage.addListener((m: ToEngine, sender) => {
   if (sender.id !== chrome.runtime.id || sender.tab || m?.to !== 'engine') return;
-  if (m.do === 'start') void start(m.book, m.settings); else if (m.do === 'stop') stop(); else if (m.do === 'draw') { drawing = m.on; live({ k: 'drawing', on: drawing }); } else if (m.do === 'update' && tracker) use(m.book, m.settings);
+  if (m.do === 'start') void start(m.book, m.settings); else if (m.do === 'stop') stop(); else if (m.do === 'focus') { if (m.tab !== front) { gestures.reset(); front = m.tab; drawing = false; } } else if (m.do === 'draw') { drawing = m.on; live({ k: 'drawing', on: drawing }); } else if (m.do === 'update' && tracker) use(m.book, m.settings);
 });
