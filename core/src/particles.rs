@@ -133,6 +133,50 @@ impl Field {
         }
     }
 
+    /// Every particle that holds a shape streams to a new one: a sigil turning into a word.
+    /// `points` is a cloud of places to fill. Returns how many particles moved.
+    pub fn morph(&mut self, points: &[f32], hue: f32, ttl: f32) -> usize {
+        let n = points.len() / 2;
+        if n == 0 || points.iter().any(|v| !v.is_finite()) {
+            return 0;
+        }
+        let mut moved = 0;
+        for i in 0..MAX {
+            if self.p[i].homing <= 0.0 || self.p[i].life <= 0.0 {
+                continue;
+            }
+            // Stepping by a large odd number fills the word evenly in any order.
+            let k = (moved * 7919) % n;
+            let (jx, jy) = (self.rng.unit() * 2.0 - 1.0, self.rng.unit() * 2.0 - 1.0);
+            let a = self.rng.unit() * std::f32::consts::TAU;
+            let kick = 120.0 + 420.0 * self.rng.unit();
+            let life = ttl * (0.8 + 0.4 * self.rng.unit());
+            let size = 1.3 + 1.4 * self.rng.unit();
+            let p = &mut self.p[i];
+            p.tx = points[k * 2] + jx * 0.8;
+            p.ty = points[k * 2 + 1] + jy * 0.8;
+            p.vx += a.cos() * kick;
+            p.vy += a.sin() * kick;
+            p.life = life;
+            p.ttl = life;
+            p.size = size;
+            p.hue = hue + (jx + jy) * 0.03;
+            moved += 1;
+        }
+        moved
+    }
+
+    /// Shapes let go and drift apart, making room for the next one.
+    pub fn loosen(&mut self) {
+        for p in self.p.iter_mut().filter(|p| p.homing > 0.0 && p.life > 0.0) {
+            p.homing = 0.0;
+            p.life = p.life.min(0.7);
+            p.ttl = 0.7;
+            p.vx += (self.rng.unit() - 0.5) * 420.0;
+            p.vy += (self.rng.unit() - 0.5) * 420.0;
+        }
+    }
+
     pub fn clear(&mut self) {
         self.p.fill(P::default());
     }
@@ -204,6 +248,24 @@ mod tests {
             f.step(1.0 / 60.0, 0.0);
         }
         assert_eq!(f.step(0.016, 0.0), 0);
+    }
+
+    #[test]
+    fn a_sigil_becomes_a_word() {
+        let mut f = Field::new();
+        f.form(600, &[100.0, 100.0, 300.0, 100.0], [200.0, 200.0], 0.1, 3.0);
+        f.burst(50, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 9.0); // loose sparks stay loose
+        f.step(0.016, 0.0);
+        let cloud: Vec<f32> = (0..200).flat_map(|i| [500.0 + i as f32, 400.0]).collect();
+        assert_eq!(f.morph(&cloud, 0.5, 3.0), 600);
+        for _ in 0..80 {
+            f.step(1.0 / 60.0, 0.0);
+        }
+        let n = f.step(1.0 / 60.0, 0.0);
+        let there = f.out[..n * STRIDE].chunks(STRIDE).filter(|p| (p[1] - 400.0).abs() < 8.0 && p[0] > 490.0 && p[0] < 710.0).count();
+        assert!(there > 560, "{there}");
+        assert_eq!(f.morph(&[], 0.0, 1.0), 0);
+        assert_eq!(f.morph(&[f32::NAN, 1.0], 0.0, 1.0), 0);
     }
 
     #[test]

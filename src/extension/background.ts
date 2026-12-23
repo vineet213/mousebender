@@ -96,7 +96,7 @@ chrome.runtime.onMessage.addListener((m: Control | FromEngine | { to: 'bg'; do: 
   if (!sender.tab && mine(sender, ENGINE)) {
     if (m.do === 'act' && Object.hasOwn(ACTIONS, m.action)) void act(m.action, m.spell).catch(console.warn);
     else if (m.do === 'swipe') void swipe(m.dir === 'left' ? 'left' : 'right').catch(console.warn);
-    else if (m.do === 'state') void inTurn(async () => { const up = m.status.state === 'on' || m.status.state === 'starting'; if (!up) await power(false, m.status); else if (await running()) { await setStatus(m.status); if (m.status.state === 'on') { const t = await active(); if (t?.id) chrome.tabs.sendMessage(t.id, { to: 'page', do: 'say', text: 'Hand control on. Alt+Shift+M to stop' } satisfies ToPage, { frameId: 0 }).catch(() => {}); } } });
+    else if (m.do === 'state') void inTurn(async () => { const up = m.status.state === 'on' || m.status.state === 'starting'; if (!up) await power(false, m.status); else if (await running()) { await setStatus(m.status); if (m.status.state === 'on') { const t = await active(); if (t?.id) chrome.tabs.sendMessage(t.id, { to: 'page', do: 'say', text: 'Hand control on. Show an open palm to begin' } satisfies ToPage, { frameId: 0 }).catch(() => {}); } } });
     return;
   }
   if (['popup.html', 'options.html', 'app.html'].some(f => mine(sender, f))) {

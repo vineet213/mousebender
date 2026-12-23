@@ -3,11 +3,12 @@ import { ACTIONS, type Spell } from '../shared/spells';
 import type { XY } from '../shared/types';
 import { $, el, fit, glyph, type App, type Mode } from './kit';
 import { ink } from './palette';
+import { cloud } from './liquid';
 
 export function outcome(s: Spell) { return s.action === 'open' && s.url ? `Opens ${new URL(s.url).hostname.replace(/^www\./, '')}` : ACTIONS[s.action].label; }
 
 export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & { strip(): void; demo(id: string): void } {
-  const { fx } = app; const strokes = new Map<number, { p: XY[]; hue: number }>(); let done = false, hue = 0; const seen = (v: boolean) => document.body.classList.toggle('touched', v), touched = () => document.body.classList.contains('touched');
+  const { fx } = app; const strokes = new Map<number, { p: XY[]; hue: number }>(); let done = false, hue = 0, word: { text: string; hue: number; at: XY; wait: number } | null = null; const seen = (v: boolean) => document.body.classList.toggle('touched', v), touched = () => document.body.classList.contains('touched');
   let ghost: { path: XY[]; hue: number; t: number; at: number } | null = null, wait = 0.5, which = 0; let hide = 0;
 
   const chips = () => {
@@ -30,7 +31,7 @@ export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & {
     demo(id) { const s = app.book.find(q => q.id === id) ?? app.book.find(q => !q.hidden); if (s) show(s); },
     enter() { $('cast').hidden = false; if (!done && $('view').hidden) seen(false); chips(); wait = 0.6; },
     leave() { $('cast').hidden = true; strokes.clear(); ghost = null; $('card').hidden = true; },
-    start(p, slot) { seen(true); ghost = null; wait = 9; hue = (hue + 0.137) % 1; strokes.set(slot, { p: [p], hue }); app.core.burst(90, p, { x: 0, y: 0 }, 260, hue, 0.7); },
+    start(p, slot) { seen(true); word = null; app.core.loosen(); ghost = null; wait = 9; hue = (hue + 0.137) % 1; strokes.set(slot, { p: [p], hue }); app.core.burst(90, p, { x: 0, y: 0 }, 260, hue, 0.7); },
     move(p, slot) {
       const s = strokes.get(slot); if (!s) return; const a = s.p[s.p.length - 1]!; s.p.push(p);
       flow(app, a, p, s.hue);
@@ -44,9 +45,14 @@ export function castMode(app: App, secret: (s: Spell, at: XY) => void): Mode & {
       const hit = app.recognise(path);
       if (!hit) { app.missed(); app.sound.miss(); app.core.burst(260, path[path.length - 1]!, { x: 0, y: 160 }, 240, s.hue, 0.9); card(null); return; }
       app.reward(hit.spell, path);
-      if (hit.spell.action === 'secret') secret(hit.spell, centre(path)); else card(hit.spell);
+      if (hit.spell.action === 'secret') secret(hit.spell, centre(path)); else { card(hit.spell); word = { text: hit.spell.action === 'open' && hit.spell.url ? new URL(hit.spell.url).hostname.replace(/^www\./, '') : hit.spell.name, hue: hit.spell.hue, at: centre(path), wait: 1.05 }; }
     },
     frame(dt) {
+      // The sigil holds for a moment, then its particles stream into what it means.
+      if (word && (word.wait -= dt) <= 0) {
+        const w = word, wide = Math.min(fx.w * 0.8, 980); word = null; const at = { x: Math.min(fx.w - wide / 2 - 16, Math.max(wide / 2 + 16, w.at.x)), y: Math.min(fx.h * 0.6, Math.max(fx.h * 0.3, w.at.y)) };
+        const p = cloud(w.text, at, wide, Math.min(120, fx.w * 0.12)); if (p.length) { app.core.morph(p, w.hue, 2.4); fx.shock(at, 0.8); app.sound.good(4); const k = ink(w.hue); for (let i = 0; i < 10; i++) fx.splat({ x: at.x + (i / 9 - 0.5) * wide * 0.7, y: at.y }, { x: (i - 4.5) * 90, y: i % 2 ? 380 : -380 }, k, 0.12, 2.4); }
+      }
       for (const s of strokes.values()) fx.trail(s.p, 7, s.hue);
       if (ghost) {
         const g = ghost, secs = 1.5, n = Math.min(g.path.length, Math.floor((g.t / secs) * g.path.length)); g.t += dt;

@@ -115,7 +115,9 @@ site.close();
   await until('welcome', () => ctx.pages().some(p => p.url().includes('options.html'))); const opts = ctx.pages().find(p => p.url().includes('options.html')); await opts.waitForLoadState();
   const errors = []; opts.on('pageerror', e => errors.push(e.message)); const state = () => sw.evaluate(async () => (await chrome.storage.session.get('status')).status?.state);
   let page, engine;
-  await check('extension: settings page works', async () => { await until('spellbook', () => opts.locator('.spells li').count()); assert.equal(await opts.locator('#toggles label').count(), 7); });
+  await check('extension: settings page works', async () => { await until('spellbook', () => opts.locator('.spells li').count()); assert.equal(await opts.locator('#toggles label').count(), 8); });
+  // Most checks feed exact gestures, so waking is tested on its own below.
+  await opts.evaluate(() => chrome.storage.local.set({ settings: { wake: false } }));
   await check('extension: turns on, and a real fist scrolls the page', async () => {
     page = await ctx.newPage(); await page.goto(T); await opts.evaluate(() => chrome.runtime.sendMessage({ to: 'bg', do: 'toggle' })); await page.bringToFront(); await until('on', async () => (await state()) === 'on', 45_000); await until('overlay', () => page.locator('mouse-bender').count(), 30_000); await until('scroll', () => page.evaluate(() => scrollY > 40), 60_000);
   });
@@ -128,6 +130,12 @@ site.close();
     for (let k = 0; k < 2; k++) await opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), stroke(SHAPES.y, 1e7 + k * 3000));
     await until('YouTube', async () => (await count()) > 0); await page.waitForTimeout(600); assert.equal(await count(), 1, 'casting twice at once must open one tab');
     await sw.evaluate(async () => { for (const t of await chrome.tabs.query({})) if ((t.pendingUrl || t.url || '').includes('youtube.com')) await chrome.tabs.remove(t.id); }); await page.bringToFront();
+  });
+  await check('extension: a sleeping hand does nothing until it is shown', async () => {
+    const send = f => opts.evaluate(f => chrome.runtime.sendMessage({ to: 'test', frames: f }), f), set = v => opts.evaluate(async v => { await chrome.storage.local.set({ settings: { wake: v } }); await chrome.runtime.sendMessage({ to: 'bg', do: 'changed' }); }, v);
+    const h = (pose, y, t) => ({ t, aspect: 4 / 3, hands: [{ slot: 1, pts: [], pose, pinching: false, pinch: 0, scale: .2, velocity: { x: 0, y: 0 }, palm: { x: .5, y }, index: { x: .5, y }, cursor: { x: .5, y } }] }), fist = t => Array.from({ length: 25 }, (_, i) => h('fist', .7 - i * .012, t + i * 33));
+    await set(true); await page.waitForTimeout(300); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(700); const top = await page.evaluate(() => scrollY); await send(fist(3e7)); await page.waitForTimeout(900); assert.equal(await page.evaluate(() => scrollY), top, 'it scrolled while asleep');
+    await send([...Array.from({ length: 10 }, (_, i) => h('open', .5, 3.1e7 + i * 33)), ...fist(3.1e7 + 400)]); await until('scroll after waking', () => page.evaluate(() => scrollY > 40)); await set(false);
   });
   await check('extension: a page cannot command it', async () => { const before = ctx.pages().length; await page.evaluate(i => { try { chrome.runtime.sendMessage(i, { to: 'bg', do: 'act', action: 'newtab' }); } catch { /* not reachable, as it should be */ } window.postMessage({ to: 'bg', do: 'act', action: 'newtab' }, '*'); document.querySelector('mouse-bender')?.dispatchEvent(new CustomEvent('act')); }, id); await page.waitForTimeout(500); assert.equal(ctx.pages().length, before); assert.equal(await page.evaluate(() => document.querySelector('mouse-bender').shadowRoot), null, 'overlay is closed to the page'); });
   await check('extension: a background tab is never told about the hand', async () => {

@@ -3,8 +3,8 @@ import type { Comfort } from '../shared/gestures';
 import type { Action, Spell } from '../shared/spells';
 import type { XY } from '../shared/types';
 
-export interface Settings { scroll: boolean; swipe: boolean; palm: boolean; volume: boolean; laser: boolean; mute: boolean; trail: boolean }
-export const SETTINGS: Settings = { scroll: true, swipe: true, palm: true, volume: true, laser: true, mute: true, trail: true };
+export interface Settings { scroll: boolean; swipe: boolean; palm: boolean; volume: boolean; laser: boolean; mute: boolean; trail: boolean; wake: boolean }
+export const SETTINGS: Settings = { scroll: true, swipe: true, palm: true, volume: true, laser: true, mute: true, trail: true, wake: true };
 export const SETTING_LABELS: Record<keyof Settings, [string, string]> = {
   scroll: ['Fist', 'Move a closed fist up or down to scroll'],
   swipe: ['Swipe', 'Change slides, skip in a playing video, or switch tabs'],
@@ -13,6 +13,7 @@ export const SETTING_LABELS: Record<keyof Settings, [string, string]> = {
   mute: ['Thumbs up', 'Hold to mute or unmute'],
   laser: ['Pointing', 'Show a laser dot'],
   trail: ['Light trail', 'Show what you draw on the page'],
+  wake: ['Wake up', 'Ignore my hand until I show an open palm. Stops accidents'],
 };
 export function cleanSettings(v: unknown): Settings {
   const o = typeof v === 'object' && v ? v as Record<string, unknown> : {};
@@ -43,4 +44,4 @@ export interface PageReply { done?: boolean; slides?: boolean; video?: boolean; 
 /** Camera page to the visible page, many times a second. */
 export type Live =
   | { k: 'start' | 'move'; p: XY; slot: number } | { k: 'end'; slot: number; hit: { name: string; hue: number; what: string } | null; quiet?: boolean; lost?: boolean }
-  | { k: 'laser'; p: XY | null } | { k: 'scroll' | 'dial'; d: number } | { k: 'hold'; p: XY; a: number } | { k: 'drawing'; on: boolean } | { k: 'undo' };
+  | { k: 'laser'; p: XY | null } | { k: 'scroll' | 'dial'; d: number } | { k: 'hold'; p: XY; a: number } | { k: 'drawing'; on: boolean } | { k: 'undo' } | { k: 'awake' };

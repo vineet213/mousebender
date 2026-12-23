@@ -3,7 +3,8 @@ import { Core } from '../shared/core';
 import { Gestures, setComfort, type Hold } from '../shared/gestures';
 import { ACTIONS, CAST, toPath, type Spell } from '../shared/spells';
 import { Tracker, fetchBytes } from '../shared/tracker';
-import type { XY } from '../shared/types';
+import { Wake } from '../shared/wake';
+import type { Frame, XY } from '../shared/types';
 import type { Comfort } from '../shared/gestures';
 import { SETTINGS, type FromEngine, type Live, type Settings, type Status, type ToEngine } from './messages';
 
@@ -38,11 +39,15 @@ function finish(path: XY[], ok: boolean, slot: number, ms: number) {
   live({ k: 'end', slot, hit: { name: s.name, hue: s.hue, what: s.action === 'secret' ? 'something hidden. Draw it in the playground' : s.action === 'open' && s.url ? new URL(s.url).hostname : ACTIONS[s.action].label } });
   if (s.action !== 'secret') tell({ to: 'bg', do: 'act', action: s.action, spell: s.id });
 }
+const wake = new Wake(); let now = 0;
+/** Drawing, scrolling, swiping and the laser need a woken hand. Pausing a video doesn't. */
+const ready = () => { if (!drawing && !wake.awake(now)) return false; wake.used(now); return true; };
+const casting = new Set<number>();
 const HOLDS: Partial<Record<Hold, [keyof Settings, 'play' | 'mute']>> = { open: ['palm', 'play'], thumb: ['mute', 'mute'] };
 const gestures = new Gestures({
-  strokeStart: (p, slot) => live({ k: 'start', p, slot }), strokeMove: (p, slot) => live({ k: 'move', p, slot }), strokeEnd: finish,
-  point: p => { if (set.laser) live({ k: 'laser', p }); }, scroll: d => { if (set.scroll && !drawing) live({ k: 'scroll', d }); }, dial: d => { if (set.volume && !drawing) live({ k: 'dial', d }); },
-  swipe: dir => { if (set.swipe && !drawing && !away) tell({ to: 'bg', do: 'swipe', dir }); },
+  strokeStart(p, slot) { if (!ready()) return; casting.add(slot); live({ k: 'start', p, slot }); }, strokeMove(p, slot) { if (casting.has(slot)) { wake.used(now); live({ k: 'move', p, slot }); } }, strokeEnd(path, ok, slot, ms) { if (casting.delete(slot)) finish(path, ok, slot, ms); },
+  point: p => { if (set.laser && (!p || ready())) live({ k: 'laser', p }); }, scroll: d => { if (set.scroll && !drawing && ready()) live({ k: 'scroll', d }); }, dial: d => { if (set.volume && !drawing && ready()) live({ k: 'dial', d }); },
+  swipe: dir => { if (set.swipe && !drawing && !away && ready()) tell({ to: 'bg', do: 'swipe', dir }); },
   holding: (h, a, p) => { const k = HOLDS[h]; if (k && (drawing || set[k[0]])) live({ k: 'hold', p, a }); },
   hold: h => {
     if (drawing) { if (h === 'open') tell({ to: 'bg', do: 'act', action: 'draw' }); if (h === 'thumb') live({ k: 'undo' }); return; }
@@ -51,15 +56,16 @@ const gestures = new Gestures({
 });
 
 declare const __TEST__: boolean;
-if (__TEST__) chrome.runtime.onMessage.addListener(m => { if (m?.to === 'test') for (const f of m.frames) gestures.frame(f); });
+if (__TEST__) chrome.runtime.onMessage.addListener(m => { if (m?.to === 'test') for (const f of m.frames) read(f); });
 
-function use(b: Spell[], s: Settings, c: Partial<Comfort>) { setComfort(c); book = b; set = s; core.clearBook(); b.forEach((q, i) => q.samples.forEach(f => core.teach(i, toPath(f)))); }
-function stop() { clearInterval(timer); gestures.reset(); tracker?.stop(); tracker = null; }
+function read(f: Frame) { now = f.t; if (wake.frame(f) && pages.has(front)) live({ k: 'awake' }); gestures.frame(f); }
+function use(b: Spell[], s: Settings, c: Partial<Comfort>) { setComfort(c); if (wake.on !== s.wake) { wake.on = s.wake; wake.sleep(); } book = b; set = s; core.clearBook(); b.forEach((q, i) => q.samples.forEach(f => core.teach(i, toPath(f)))); }
+function stop() { clearInterval(timer); gestures.reset(); wake.sleep(); tracker?.stop(); tracker = null; }
 async function start(b: Spell[], s: Settings, c: Partial<Comfort>) {
   if (tracker) { use(b, s, c); return; }
   try {
     core ??= await Core.load(await fetchBytes(`${BASE}core.wasm`)); use(b, s, c);
-    const t = tracker = new Tracker({ base: BASE, core, onError: message => { stop(); report({ state: 'error', message }); }, onFrame: f => { if (f.hands.length) seen = Date.now(); gestures.frame(f); } });
+    const t = tracker = new Tracker({ base: BASE, core, onError: message => { stop(); report({ state: 'error', message }); }, onFrame: f => { if (f.hands.length) seen = Date.now(); read(f); } });
     await t.start(); seen = Date.now(); report({ state: 'on' });
     timer = setInterval(() => { if (Date.now() - seen > IDLE_OFF) { stop(); report({ state: 'off', message: 'Turned off after 10 minutes without a hand.' }); } }, 15_000) as unknown as number;
   } catch (e) {

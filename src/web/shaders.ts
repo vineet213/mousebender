@@ -47,7 +47,7 @@ void main(){ vec3 s=texture(t,v).rgb*4.; for(int i=0;i<4;i++){ vec2 d=vec2(i<2?-
 
 /** Final picture: water, ink with a wet surface, bloom, shockwaves, lenses and the hidden place. */
 export const SCENE = HEAD + RAMP + NOISE + `
-uniform sampler2D dye,bloom; uniform vec2 res,px; uniform float time,deep,flash,calm; uniform vec2 heart;
+uniform sampler2D dye,bloom,vel,words; uniform float wordsOn; uniform vec2 res,px; uniform float time,deep,flash,calm; uniform vec2 heart;
 uniform vec4 shock[4]; uniform vec4 lens[3];
 vec3 beyond(vec2 q,float r,float a){
   // Endless light falling outwards from a quiet dark centre.
@@ -82,13 +82,27 @@ void main(){
   vec3 cl=texture(dye,u-vec2(e.x,0)).rgb,cr=texture(dye,u+vec2(e.x,0)).rgb,ct=texture(dye,u+vec2(0,e.y)).rgb,cb=texture(dye,u-vec2(0,e.y)).rgb;
   float dx=length(cr)-length(cl), dy=length(ct)-length(cb); vec3 n=normalize(vec3(-dx,-dy,.42));
   float lit=clamp(dot(n,normalize(vec3(-.45,.65,.6)))+.36,.55,1.35); float spec=pow(max(dot(n,normalize(vec3(-.3,.62,.72))),0.),42.)*smoothstep(.05,.5,length(c))*.36;
-  c=c*lit+spec;
+  // Wet ink: a thin film that shifts colour where the surface turns away.
+  float tilt=1.-n.z, body=smoothstep(.04,.45,length(c)); vec3 film=.5+.5*cos(6.2832*(tilt*1.7+vec3(.02,.36,.68)));
+  c=c*lit+spec*(.7+.6*film)+film*pow(tilt,1.6)*body*.16;
   // Deep water: a slow light from above, barely moving.
   vec2 w=(u-.5)*asp; float sun=exp(-length((u-vec2(.30,1.12))*vec2(1.2,.95))*1.55); float cau=fbm(w*2.6+vec2(time*.035,-time*.05)); cau=pow(1.-abs(cau*2.-1.),5.);
   vec3 water=mix(vec3(.006,.078,.098),vec3(.012,.225,.235),sun*1.15)+vec3(.05,.32,.30)*cau*sun*.34;
+  // Shafts of light from the surface, and specks drifting through them.
+  if(deep<1.){ vec2 sd=(u-vec2(.24,1.22))*asp; float sa=atan(sd.x,-sd.y), sl=length(sd), t=time*(calm>.5?0.:.05);
+    float shaft=noise(vec2(sa*9.+t*2.,t))*.6+noise(vec2(sa*23.-t*3.,t*1.7+4.))*.4; shaft=smoothstep(.42,.95,shaft)*exp(-sl*1.05)*smoothstep(.05,.35,sl);
+    water+=vec3(.10,.42,.38)*shaft*.62;
+    for(int i=0;i<2;i++){ float s=i==0?13.:23.; vec2 m=(v+(u-v)*1.5)*asp*s+vec2(time*(calm>.5?0.:.09)*(i==0?1.:-.6),time*(calm>.5?0.:.13)); vec2 g=floor(m), f=fract(m)-.5; float h1=hash(g+float(i)*17.); vec2 o2=vec2(hash(g+3.1),hash(g+7.7))-.5;
+      float sp=smoothstep(.10-.03*float(i),.0,length(f-o2*.7))*step(.80,h1)*(.45+.55*sin(time*.7+h1*60.)); water+=vec3(.45,.85,.75)*max(sp,0.)*(.12+shaft*1.3)*(i==0?.55:.3); } }
+  // The headline floats just under the surface and moves with the water.
+  float letters=0.;
+  if(wordsOn>.002){ vec2 wv=texture(vel,v).xy; float sway=calm>.5?0.:1.; vec2 bend=clamp(wv*2.6e-5,-.035,.035)+(u-v)*1.6+sway*vec2(sin(v.y*21.+time*.9),cos(v.x*17.+time*.7))*.0007;
+    float d1=length(bend); vec2 a=v-bend; vec3 m=vec3(texture(words,a-bend*.10).r,texture(words,a).r,texture(words,a+bend*.10).r); float sh=texture(words,a+vec2(-.0035/asp.x,.0075)).r;
+    letters=max(m.r,max(m.g,m.b))*wordsOn; water*=1.-sh*(1.-m.g)*.5*wordsOn;
+    float gl=.86+.30*cau*sun+.20*smoothstep(.0,.03,d1); water=mix(water,m*vec3(1.75,2.45,2.15)*gl,clamp(m,0.,1.)*wordsOn); }
   if(deep>0.){ vec2 q=(u-heart)*asp; float r=length(q), a=atan(q.y,q.x); float R=deep*1.9, m=smoothstep(R,R-.10,length((v-heart)*asp));
     water=mix(water,beyond(q,r,a),m); water+=vec3(.75,.86,1.)*exp(-pow((length((v-heart)*asp)-R)*20.,2.))*(1.-smoothstep(.75,1.,deep))*1.4; }
-  float have=1.-exp(-dot(c,vec3(.6))*1.5); vec3 col=water*(1.-have*.88)+c;
+  float have=1.-exp(-dot(c,vec3(.6))*1.5); have*=1.-letters*.62; c*=1.-letters*.35; vec3 col=water*(1.-have*.88)+c;
   col+=texture(bloom,u).rgb*.62; col+=vec3(.75,1.,.95)*edge*.10; col=mix(col,vec3(0),core*.35)+tint;
   col=mix(col,vec3(1.),flash);
   float vig=smoothstep(1.25,.35,length((v-.5)*vec2(1.05,1.))); col*=mix(.70,1.,vig);
@@ -112,4 +126,6 @@ void main(){ vec2 a=ab.xy,b=ab.zw,d=b-a; float l=length(d); vec2 t=l>0.?d/l:vec2
 export const LINE_F = `#version 300 es
 precision highp float; in vec2 q; flat in vec4 seg; flat in vec4 c; flat in float wd; out vec4 o;
 void main(){ vec2 pa=q-seg.xy,ba=seg.zw-seg.xy; float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-4),0.,1.), d=length(pa-ba*h);
-  float core=smoothstep(wd*.55+.6,wd*.55-.6,d), glow=exp(-d*d/(wd*wd*3.2)); o=vec4((mix(c.rgb,vec3(1.,.99,.95),.72)*core+c.rgb*glow*.55)*c.a,0.); }`;
+  float core=smoothstep(wd*.55+.6,wd*.55-.6,d), glow=exp(-d*d/(wd*wd*3.2)); 
+  // A wet brush: solid colour with a bright spine, not a neon tube.
+  float spine=smoothstep(wd*.30+.5,wd*.05,d); o=vec4((c.rgb*core*.92+vec3(1.,.97,.9)*spine*.42+c.rgb*glow*.34)*c.a,0.); }`;

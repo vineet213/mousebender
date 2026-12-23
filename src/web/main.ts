@@ -12,6 +12,7 @@ import { FX } from './fx';
 import { $, fit, loadBook, saveBook, store, type App, type Mode } from './kit';
 import { ink } from './palette';
 import { Coach } from './coach';
+import { Liquid } from './liquid';
 import { comfortUI, practice } from './comfort';
 import { presentMode } from './present';
 import { Secrets } from './secrets';
@@ -36,7 +37,7 @@ async function boot() {
     reward(s: Spell, path: XY[]) {
       lesson.cast();
       const c = centre(path), xs = path.map(p => p.x), ys = path.map(p => p.y), w = Math.max(140, Math.max(...xs) - Math.min(...xs)), h = Math.max(140, Math.max(...ys) - Math.min(...ys));
-      sound.cast(s.hue); fx.shock(c, 1.25); core.form(6500, dense(fit(s.samples[0]!, c.x - w / 2, c.y - h / 2, w, h), 9), c, s.hue, 1.8); core.burst(1500, c, { x: 0, y: 0 }, 1250, s.hue + 0.08, 1.3);
+      sound.cast(s.hue); fx.shock(c, 1.25); core.form(6500, dense(fit(s.samples[0]!, c.x - w / 2, c.y - h / 2, w, h), 9), c, s.hue, 2.1); core.burst(1500, c, { x: 0, y: 0 }, 1250, s.hue + 0.08, 1.3);
       const k = ink(s.hue), k2 = ink(s.hue + 0.16); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = Math.min(w, h) * 0.3; fx.splat({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }, { x: Math.cos(a) * 900, y: Math.sin(a) * 900 }, i % 2 ? k : k2, 0.26, 2.2); }
     },
   };
@@ -144,7 +145,7 @@ async function boot() {
   addEventListener('hashchange', route); route();
 
   // ---- Loop
-  let then = performance.now(), idle = 0;
+  const liquid = new Liquid(fx); let then = performance.now(), idle = 0;
   const tips = [0, 1].map(s => { const e = document.createElement('b'); e.hidden = true; $('cursors').append(e); return [s, e] as const; });
   const drawHands = (now: number) => {
     const f = frame && now - frameAt <= 260 ? frame : null;
@@ -164,7 +165,7 @@ async function boot() {
   const loop = (now: number) => {
     requestAnimationFrame(loop); if (document.hidden || fx.lost) { then = now; return; }
     const real = Math.max(0.001, (now - then) / 1000), dt = Math.min(real, 0.05); then = now;
-    fx.resize(); secrets.frame(dt); if (!secrets.active) mode.frame?.(dt, now); if (air) fx.trail(air.p, 6, air.hue); drawHands(now);
+    fx.resize(); liquid.frame(dt, now, secrets.active); secrets.frame(dt); if (!secrets.active) mode.frame?.(dt, now); if (air) fx.trail(air.p, 6, air.hue); drawHands(now);
     if (!fx.calm && (idle += dt) > 0.12 && !secrets.active) { idle = 0; const a = now / 5200, k = ink(now / 26000); fx.splat({ x: fx.w * (0.5 + 0.46 * Math.sin(a * 1.3)), y: fx.h * (0.62 + 0.34 * Math.cos(a)) }, { x: Math.cos(a * 1.3) * 340, y: -Math.sin(a) * 260 }, k, 0.085, 3.4); }
     fx.render(dt, real);
     if (camera === 'on') coach.tick(now);

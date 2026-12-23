@@ -107,6 +107,7 @@ function receive(m: Live) {
     case 'scroll': scroll(m.d); break;
     case 'dial': { const v = media(); if (v) { v.muted = false; v.volume = Math.max(0, Math.min(1, v.volume - m.d * 1.6)); say(`Volume ${Math.round(v.volume * 100)}%`); } break; }
     case 'drawing': drawing = m.on; redraw(); break;
+    case 'awake': say('Ready'); break;
     case 'undo': if (art.undo()) redraw(); break;
   }
 }
