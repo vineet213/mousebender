@@ -49,7 +49,7 @@ try {
   await check('a drag is let go if the overlay goes quiet', async () => { await aim(); await overlay.evaluate(() => __mb.act({ k: 'down' })); assert.deepEqual(await got(), ['pointerdown']); await wait(1600); assert.ok((await got()).includes('pointerup')); });
   await check('thumbs up switches to Magic', async () => { await feed(many(30, () => ({ pose: 'thumb' }))); await until('Magic', async () => /Magic/.test(await text())); await feed(many(60, i => ({ pinching: true, x: .55 - i * .003, y: .4 + .05 * Math.sin(i / 6) }))); shot('magic'); assert.ok(await overlay.evaluate(() => { const c = document.getElementById('trail'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; })); await feed(release); });
   await check('asleep, a pinch does nothing until an open palm is shown', async () => {
-    await feed(many(30, () => ({ pose: 'thumb' }))); await until('Mouse', async () => /Mouse/.test(await text())); await panel.check('#wake'); await wait(300); await aim();
+    await feed(many(30, () => ({ pose: 'thumb' }))); await until('Mouse', async () => /Mouse/.test(await text())); await panel.evaluate(() => { const w = document.getElementById('wake'); w.checked = true; w.dispatchEvent(new Event('change')); }); /* this test blocks ordinary clicks on the panel */ await wait(300); await aim();
     await feed([...many(5, () => ({ pinching: true })), ...release.map(() => ({ pose: 'fist' }))]); assert.deepEqual(await got(), []);
     await feed([...many(12, () => ({ pose: 'open' })), ...many(5, () => ({ pinching: true })), ...release]); assert.ok((await got()).includes('click'));
   });
